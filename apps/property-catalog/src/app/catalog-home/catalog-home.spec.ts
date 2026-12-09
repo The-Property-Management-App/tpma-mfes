@@ -18,4 +18,9 @@ describe('CatalogHome', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('should render the placeholder content', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('p')?.textContent).toContain('catalog-home works!');
+  });
 });
