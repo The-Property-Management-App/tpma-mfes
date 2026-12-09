@@ -1,0 +1,123 @@
+{
+  "name": "property-ops",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "prefix": "tpma",
+  "sourceRoot": "apps/property-ops/src",
+  "tags": [
+    "scope:admin",
+    "type:remote"
+  ],
+  "targets": {
+    "build": {
+      "executor": "@angular-architects/native-federation:build",
+      "options": {
+        "cacheExternalArtifacts": true,
+        "tsConfig": "apps/property-ops/tsconfig.federation.json"
+      },
+      "configurations": {
+        "production": {
+          "target": "property-ops:esbuild:production"
+        },
+        "development": {
+          "target": "property-ops:esbuild:development",
+          "dev": true
+        }
+      },
+      "defaultConfiguration": "production"
+    },
+    "serve": {
+      "executor": "@angular-architects/native-federation:build",
+      "options": {
+        "target": "property-ops:serve-original:development",
+        "tsConfig": "apps/property-ops/tsconfig.federation.json",
+        "rebuildDelay": 500,
+        "cacheExternalArtifacts": true,
+        "dev": true,
+        "devServer": true,
+        "port": 0
+      }
+    },
+    "serve-static": {
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "dependsOn": [
+        "build"
+      ],
+      "executor": "@nx/web:file-server",
+      "options": {
+        "buildTarget": "property-ops:build",
+        "port": 4301,
+        "staticFilePath": "dist/apps/property-ops/browser",
+        "spa": true
+      }
+    },
+    "esbuild": {
+      "executor": "@angular/build:application",
+      "outputs": [
+        "{options.outputPath}"
+      ],
+      "defaultConfiguration": "production",
+      "options": {
+        "outputPath": "dist/apps/property-ops",
+        "browser": "apps/property-ops/src/main.ts",
+        "tsConfig": "apps/property-ops/tsconfig.app.json",
+        "assets": [
+          {
+            "glob": "**/*",
+            "input": "apps/property-ops/public"
+          }
+        ],
+        "styles": [
+          "apps/property-ops/src/styles.css"
+        ],
+        "polyfills": [
+          "es-module-shims"
+        ]
+      },
+      "configurations": {
+        "production": {
+          "budgets": [
+            {
+              "type": "initial",
+              "maximumWarning": "500kb",
+              "maximumError": "1mb"
+            },
+            {
+              "type": "anyComponentStyle",
+              "maximumWarning": "4kb",
+              "maximumError": "8kb"
+            }
+          ],
+          "outputHashing": "all"
+        },
+        "development": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true
+        }
+      }
+    },
+    "serve-original": {
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "executor": "@angular/build:dev-server",
+      "defaultConfiguration": "development",
+      "options": {
+        "port": 4301
+      },
+      "configurations": {
+        "production": {
+          "buildTarget": "property-ops:esbuild:production"
+        },
+        "development": {
+          "buildTarget": "property-ops:esbuild:development"
+        }
+      }
+    }
+  }
+}
