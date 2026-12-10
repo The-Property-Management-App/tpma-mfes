@@ -22,8 +22,10 @@ export default defineConfig(() => ({
     setupFiles: ['src/test-setup.ts'],
     reporters: ['default'],
     coverage: {
+      enabled: !!process.env["CI"],
       reportsDirectory: '../../coverage/apps/property-ops',
       provider: 'v8' as const,
+      reporter: ['text', 'lcov']
     }
   },
 }));
