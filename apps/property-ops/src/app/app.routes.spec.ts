@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal, Type, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
@@ -14,9 +16,9 @@ import { Reports } from './reports/reports';
 class ForbiddenStub {}
 
 const cases: [url: string, path: string, component: Type<unknown>, entitlement: string, text: string][] = [
-  ['/', '', OpsHome, 'property:read', 'ops-home works!'],
-  ['/maintenance', 'maintenance', Maintenance, 'maintenance:update', 'maintenance works!'],
-  ['/reports', 'reports', Reports, 'reports:read', 'reports works!'],
+  ['/', '', OpsHome, 'property:read', 'Operations Overview'],
+  ['/maintenance', 'maintenance', Maintenance, 'maintenance:update', 'Maintenance Queue'],
+  ['/reports', 'reports', Reports, 'reports:read', 'Operations Reports'],
 ];
 
 describe('appRoutes', () => {
@@ -60,6 +62,9 @@ describe('appRoutes', () => {
         providers: [
           provideRouter([...appRoutes, { path: 'forbidden', component: ForbiddenStub }]),
           { provide: AuthService, useValue: auth },
+          // Reports calls tpma-api on init.
+          provideHttpClient(),
+          provideHttpClientTesting(),
         ],
       });
     });
