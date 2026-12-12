@@ -1,6 +1,7 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { AuthService } from '@tpma/auth';
 import { OrgThemeService, TpmaBadge, TpmaButton, TpmaCard } from '@tpma/ui';
+import { FeatureFlagsService } from '@tpma/flags';
 
 @Component({
   selector: 'tpma-lease',
@@ -10,7 +11,7 @@ import { OrgThemeService, TpmaBadge, TpmaButton, TpmaCard } from '@tpma/ui';
 export class Lease implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly theme = inject(OrgThemeService);
-
+  protected readonly flags = inject(FeatureFlagsService);
   protected readonly canPayRent = () => this.auth.hasEntitlement('payment:create');
   protected readonly paidThisMonth = signal(false);
 

@@ -26,22 +26,31 @@
         </div>
       </dl>
 
-      <div class="flex items-center gap-3 pt-2">
+      <div class="flex flex-wrap items-center gap-3 pt-2">
         @if (canPayRent()) {
-          <button
-            tpmaButton
-            variant="primary"
-            type="button"
-            [disabled]="paidThisMonth()"
-            (click)="payRent()"
-          >
-            {{ paidThisMonth() ? 'Payment Submitted' : 'Pay Rent' }}
+          @if (flags.isEnabled('payments.pay_rent')) {
+            <button
+              tpmaButton
+              variant="primary"
+              type="button"
+              [disabled]="paidThisMonth()"
+              (click)="payRent()"
+            >
+              {{ paidThisMonth() ? 'Payment Submitted' : 'Pay Rent' }}
+            </button>
+          } @else {
+            <span class="text-sm" style="color: var(--tpma-text-muted)">
+              Online rent payments are currently disabled.
+            </span>
+          }
+        }
+        @if (flags.isEnabled('maintenance.requests')) {
+          <button tpmaButton variant="secondary" type="button">
+            Request Maintenance
           </button>
         }
-        <button tpmaButton variant="secondary" type="button">
-          Request Maintenance
-        </button>
       </div>
+
     </div>
   </tpma-card>
 </section>

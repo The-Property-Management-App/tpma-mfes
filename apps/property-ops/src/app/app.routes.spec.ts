@@ -7,6 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { AuthService, authGuard } from '@tpma/auth';
 import { Observable, of } from 'rxjs';
 import { appRoutes } from './app.routes';
+import { Flags } from './flags/flags';
 import { Maintenance } from './maintenance/maintenance';
 import { OpsHome } from './ops-home/ops-home';
 import { Reports } from './reports/reports';
@@ -19,12 +20,13 @@ const cases: [url: string, path: string, component: Type<unknown>, entitlement: 
   ['/', '', OpsHome, 'property:read', 'Operations Overview'],
   ['/maintenance', 'maintenance', Maintenance, 'maintenance:update', 'Maintenance Queue'],
   ['/reports', 'reports', Reports, 'reports:read', 'Operations Reports'],
+  ['/flags', 'flags', Flags, 'flags:manage', 'Feature Flags'],
 ];
 
 describe('appRoutes', () => {
   describe('config', () => {
-    it('should declare exactly the ops-home, maintenance and reports routes', () => {
-      expect(appRoutes.map((r) => r.path)).toEqual(['', 'maintenance', 'reports']);
+    it('should declare exactly the ops-home, maintenance, reports and flags routes', () => {
+      expect(appRoutes.map((r) => r.path)).toEqual(['', 'maintenance', 'reports', 'flags']);
     });
 
     it.each(cases)('should map %s to its component', (_url, path, component) => {
@@ -62,7 +64,7 @@ describe('appRoutes', () => {
         providers: [
           provideRouter([...appRoutes, { path: 'forbidden', component: ForbiddenStub }]),
           { provide: AuthService, useValue: auth },
-          // Reports calls tpma-api on init.
+          // Reports calls tpma-api on init; FeatureFlagsService (used by Flags) injects HttpClient.
           provideHttpClient(),
           provideHttpClientTesting(),
         ],
