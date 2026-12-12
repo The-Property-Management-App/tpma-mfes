@@ -1,0 +1,40 @@
+<section class="space-y-6">
+  <div>
+    <h1 class="text-2xl font-semibold">The Property Management App</h1>
+    <p class="text-sm" style="color: var(--tpma-text-muted)">
+      Choose a portfolio to browse available properties.
+    </p>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <tpma-card
+      title="Havenwood"
+      subtitle="Single-family homes for long-term lease"
+    >
+      <div class="space-y-4">
+        <tpma-badge variant="primary">Single-Family Homes</tpma-badge>
+        <p class="text-sm" style="color: var(--tpma-text-muted)">
+          Move-in-ready residential homes across North Georgia with online rent pay and maintenance requests.
+        </p>
+        <a tpmaButton variant="primary" routerLink="/catalog/havenwood">
+          Browse Havenwood
+        </a>
+      </div>
+    </tpma-card>
+
+    <tpma-card
+      title="Palmetto & Pearl"
+      subtitle="Gulf Coast vacation rentals"
+    >
+      <div class="space-y-4">
+        <tpma-badge variant="accent">Vacation Rentals</tpma-badge>
+        <p class="text-sm" style="color: var(--tpma-text-muted)">
+          Beachfront villas and coastal cottages along 30A and Destin with guest stay management.
+        </p>
+        <a tpmaButton variant="primary" routerLink="/catalog/palmetto-pearl">
+          Browse Palmetto &amp; Pearl
+        </a>
+      </div>
+    </tpma-card>
+  </div>
+</section>

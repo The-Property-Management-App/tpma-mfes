@@ -1,0 +1,30 @@
+<section class="space-y-6">
+  <div>
+    <h1 class="text-2xl font-semibold">Owner Statements</h1>
+    <p class="text-sm" style="color: var(--tpma-text-muted)">
+      Monthly income and payout summaries for your properties
+    </p>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+    @for (st of statements(); track st.id) {
+      <tpma-card [title]="st.period" [subtitle]="st.property">
+        <div class="space-y-3">
+          <tpma-badge [variant]="st.status === 'Paid' ? 'primary' : 'accent'">
+            {{ st.status }}
+          </tpma-badge>
+          <dl class="grid grid-cols-2 gap-4 text-sm">
+            <div>
+              <dt style="color: var(--tpma-text-muted)">Gross Income</dt>
+              <dd class="font-medium">{{ st.grossIncome }}</dd>
+            </div>
+            <div>
+              <dt style="color: var(--tpma-text-muted)">Net Payout</dt>
+              <dd class="font-medium">{{ st.netPayout }}</dd>
+            </div>
+          </dl>
+        </div>
+      </tpma-card>
+    }
+  </div>
+</section>

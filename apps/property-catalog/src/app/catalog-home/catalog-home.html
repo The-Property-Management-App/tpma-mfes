@@ -1,0 +1,39 @@
+<section class="space-y-6">
+  <div class="flex items-center justify-between gap-4">
+    <div>
+      <a routerLink="/catalog" class="text-sm underline" style="color: var(--tpma-text-muted)">
+        &larr; All portfolios
+      </a>
+      <h1 class="text-2xl font-semibold mt-1">{{ meta()?.label }}</h1>
+      <p class="text-sm" style="color: var(--tpma-text-muted)">
+        {{ meta()?.subtitle }}
+      </p>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+    @for (item of listings(); track item.id) {
+      <tpma-card [title]="item.name" [subtitle]="item.location">
+        <div class="space-y-4">
+          <div class="flex items-center gap-2">
+            <tpma-badge variant="primary">{{ item.type }}</tpma-badge>
+            <tpma-badge [variant]="item.available ? 'accent' : 'neutral'">
+              {{ item.available ? 'Available' : 'Leased' }}
+            </tpma-badge>
+          </div>
+
+          <div class="flex items-baseline justify-between">
+            <span class="text-lg font-semibold">{{ item.rateLabel }}</span>
+            <span class="text-sm" style="color: var(--tpma-text-muted)">
+              {{ item.beds }} bd · {{ item.baths }} ba
+            </span>
+          </div>
+
+          <button tpmaButton variant="primary" type="button" [disabled]="!item.available">
+            {{ item.type === 'Vacation Rental' ? 'Request Stay' : 'Inquire' }}
+          </button>
+        </div>
+      </tpma-card>
+    }
+  </div>
+</section>
