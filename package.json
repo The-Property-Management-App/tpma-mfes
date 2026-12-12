@@ -24,6 +24,7 @@
     "@nx/workspace": "24.1.1",
     "@oxc-project/runtime": "^0.115.0",
     "@schematics/angular": "~22.2.0",
+    "@softarc/native-federation-orchestrator": "^4.10.0",
     "@swc/helpers": "~0.5.18",
     "@types/node": "^22.0.0",
     "@typescript-eslint/utils": "^8.58.0",
@@ -38,8 +39,7 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.58.0",
     "vite": "^8.0.0",
-    "vitest": "^4.0.0",
-    "@softarc/native-federation-orchestrator": "^4.10.0"
+    "vitest": "^4.0.0"
   },
   "packageManager": "npm@12.2.2",
   "dependencies": {
@@ -49,7 +49,8 @@
     "@angular/forms": "~22.2.0",
     "@angular/platform-browser": "~22.2.0",
     "@angular/router": "~22.2.0",
-    "rxjs": "~7.8.0",
-    "es-module-shims": "^2.8.0"
+    "@tpma/auth": "^0.4.0",
+    "es-module-shims": "^2.8.0",
+    "rxjs": "~7.8.0"
   }
 }
