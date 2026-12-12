@@ -1,22 +1,127 @@
+import { Component, signal, Type, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { AuthService, authGuard } from '@tpma/auth';
+import { Observable, of } from 'rxjs';
 import { appRoutes } from './app.routes';
+import { Maintenance } from './maintenance/maintenance';
 import { OpsHome } from './ops-home/ops-home';
+import { Reports } from './reports/reports';
+
+// The remote has no /forbidden route of its own; the host provides it.
+@Component({ selector: 'tpma-forbidden-stub', template: 'forbidden stub' })
+class ForbiddenStub {}
+
+const cases: [url: string, path: string, component: Type<unknown>, entitlement: string, text: string][] = [
+  ['/', '', OpsHome, 'property:read', 'ops-home works!'],
+  ['/maintenance', 'maintenance', Maintenance, 'maintenance:update', 'maintenance works!'],
+  ['/reports', 'reports', Reports, 'reports:read', 'reports works!'],
+];
 
 describe('appRoutes', () => {
-  it('should map the empty path to OpsHome', () => {
-    const root = appRoutes.find((r) => r.path === '');
-    expect(root?.component).toBe(OpsHome);
+  describe('config', () => {
+    it('should declare exactly the ops-home, maintenance and reports routes', () => {
+      expect(appRoutes.map((r) => r.path)).toEqual(['', 'maintenance', 'reports']);
+    });
+
+    it.each(cases)('should map %s to its component', (_url, path, component) => {
+      expect(appRoutes.find((r) => r.path === path)?.component).toBe(component);
+    });
+
+    it.each(cases)('should guard %s with authGuard first, then an entitlement guard', (_url, path) => {
+      const guards = appRoutes.find((r) => r.path === path)?.canActivate ?? [];
+      expect(guards).toHaveLength(2);
+      expect(guards[0]).toBe(authGuard);
+      expect(guards[1]).toEqual(expect.any(Function));
+    });
   });
 
-  it('should render OpsHome when navigating to the root path', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter(appRoutes)] });
-    const harness = await RouterTestingHarness.create();
+  describe('navigation', () => {
+    let isAuthenticated: WritableSignal<boolean>;
+    let entitlements: ReadonlySet<string>;
+    let auth: {
+      isAuthenticated: WritableSignal<boolean>;
+      login: ReturnType<typeof vi.fn>;
+      entitlementsReady: () => Observable<ReadonlySet<string>>;
+    };
 
-    const component = await harness.navigateByUrl('/', OpsHome);
+    const signIn = (...granted: string[]) => {
+      isAuthenticated.set(true);
+      entitlements = new Set(granted);
+    };
+    const url = () => TestBed.inject(Router).url;
 
-    expect(component).toBeInstanceOf(OpsHome);
-    expect(harness.routeNativeElement?.textContent).toContain('ops-home works!');
+    beforeEach(() => {
+      isAuthenticated = signal(false);
+      entitlements = new Set();
+      auth = { isAuthenticated, login: vi.fn(), entitlementsReady: () => of(entitlements) };
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([...appRoutes, { path: 'forbidden', component: ForbiddenStub }]),
+          { provide: AuthService, useValue: auth },
+        ],
+      });
+    });
+
+    describe.each(cases)('%s', (target, _path, component, entitlement, text) => {
+      it(`should render with ${entitlement}`, async () => {
+        signIn(entitlement);
+        const harness = await RouterTestingHarness.create();
+
+        const page = await harness.navigateByUrl(target, component);
+
+        expect(page).toBeInstanceOf(component);
+        expect(harness.routeNativeElement?.textContent).toContain(text);
+        expect(auth.login).not.toHaveBeenCalled();
+      });
+
+      it('should render with the wildcard entitlement', async () => {
+        signIn('*');
+        const harness = await RouterTestingHarness.create();
+
+        await harness.navigateByUrl(target, component);
+
+        expect(url()).toBe(target);
+      });
+
+      it(`should redirect to /forbidden without ${entitlement}`, async () => {
+        signIn(...cases.map((c) => c[3]).filter((e) => e !== entitlement));
+        const harness = await RouterTestingHarness.create();
+
+        await harness.navigateByUrl(target);
+
+        expect(url()).toBe('/forbidden');
+        expect(harness.routeNativeElement?.textContent).toContain('forbidden stub');
+        expect(auth.login).not.toHaveBeenCalled();
+      });
+
+      it('should block and start login when signed out', async () => {
+        const harness = await RouterTestingHarness.create();
+
+        await harness.navigateByUrl(target);
+
+        expect(auth.login).toHaveBeenCalledTimes(1);
+        expect(harness.routeNativeElement?.textContent ?? '').not.toContain(text);
+      });
+
+      it('should start login rather than redirect when signed out, even with the entitlement', async () => {
+        entitlements = new Set([entitlement]);
+        const harness = await RouterTestingHarness.create();
+
+        await harness.navigateByUrl(target);
+
+        expect(auth.login).toHaveBeenCalledTimes(1);
+        expect(url()).not.toBe('/forbidden');
+        expect(harness.routeNativeElement?.textContent ?? '').not.toContain(text);
+      });
+    });
+
+    it('should not match unknown paths', async () => {
+      signIn('*');
+      const harness = await RouterTestingHarness.create();
+
+      await expect(harness.navigateByUrl('/nope')).rejects.toThrow(/Cannot match any routes/);
+    });
   });
 });
