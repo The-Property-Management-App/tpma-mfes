@@ -1,0 +1,47 @@
+<section class="space-y-6 max-w-2xl">
+  <div>
+    <h1 class="text-2xl font-semibold">My Lease</h1>
+    <p class="text-sm" style="color: var(--tpma-text-muted)">
+      Active Havenwood residential lease
+    </p>
+  </div>
+
+  <tpma-card [title]="lease.property" [subtitle]="lease.location">
+    <div class="space-y-4">
+      <div class="flex items-center gap-2">
+        <tpma-badge variant="primary">Active Lease</tpma-badge>
+        <tpma-badge [variant]="paidThisMonth() ? 'accent' : 'neutral'">
+          {{ paidThisMonth() ? 'Paid for Period' : 'Due ' + lease.nextDueDate }}
+        </tpma-badge>
+      </div>
+
+      <dl class="grid grid-cols-2 gap-4 text-sm">
+        <div>
+          <dt style="color: var(--tpma-text-muted)">Lease Term</dt>
+          <dd class="font-medium">{{ lease.term }}</dd>
+        </div>
+        <div>
+          <dt style="color: var(--tpma-text-muted)">Monthly Rent</dt>
+          <dd class="font-medium">{{ lease.monthlyRent }}</dd>
+        </div>
+      </dl>
+
+      <div class="flex items-center gap-3 pt-2">
+        @if (canPayRent()) {
+          <button
+            tpmaButton
+            variant="primary"
+            type="button"
+            [disabled]="paidThisMonth()"
+            (click)="payRent()"
+          >
+            {{ paidThisMonth() ? 'Payment Submitted' : 'Pay Rent' }}
+          </button>
+        }
+        <button tpmaButton variant="secondary" type="button">
+          Request Maintenance
+        </button>
+      </div>
+    </div>
+  </tpma-card>
+</section>

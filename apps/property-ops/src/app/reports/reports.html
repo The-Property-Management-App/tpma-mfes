@@ -1,0 +1,48 @@
+<section style="display: grid; gap: 16px;">
+  <div>
+    <h1 style="margin: 0; font-size: 24px;">Operations Reports</h1>
+    <p style="margin: 4px 0 0; opacity: 0.7;">
+      Active org: {{ activeOrg() ?? 'All' }}
+    </p>
+  </div>
+
+  @if (metrics(); as m) {
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;">
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-subtitle>Occupancy</mat-card-subtitle>
+          <mat-card-title>{{ m.occupancy }}</mat-card-title>
+        </mat-card-header>
+      </mat-card>
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-subtitle>Monthly Revenue</mat-card-subtitle>
+          <mat-card-title>{{ m.monthlyRevenue }}</mat-card-title>
+        </mat-card-header>
+      </mat-card>
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-subtitle>Open Tickets</mat-card-subtitle>
+          <mat-card-title>{{ m.openTickets }}</mat-card-title>
+        </mat-card-header>
+      </mat-card>
+    </div>
+  }
+
+  <mat-card appearance="outlined">
+    <mat-card-header>
+      <mat-card-title>Live API Check (reports:read)</mat-card-title>
+      <mat-card-subtitle>POST http://localhost:3000/graphql</mat-card-subtitle>
+    </mat-card-header>
+    <mat-card-content style="padding-top: 12px;">
+      @if (apiError(); as err) {
+        <p style="color: #b91c1c; margin: 0;">{{ err }}</p>
+      } @else {
+        <mat-chip>{{ apiStatus() }}</mat-chip>
+      }
+    </mat-card-content>
+    <mat-card-actions>
+      <button mat-stroked-button type="button" (click)="loadSummary()">Refresh</button>
+    </mat-card-actions>
+  </mat-card>
+</section>
