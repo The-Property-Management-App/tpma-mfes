@@ -1,9 +1,9 @@
-import { Component, computed, effect, inject } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
-import { OrgThemeService, TpmaBadge, TpmaButton, TpmaCard } from '@tpma/ui';
-import { DEMO_LISTINGS } from '../catalog-data';
+import { OrgThemeService, TpmaBadge, TpmaButton } from '@tpma/ui';
+import { CatalogApiService, PropertyListing } from '../catalog-api.service';
 
 type ValidOrg = 'palmetto-pearl' | 'havenwood';
 
@@ -20,13 +20,14 @@ const ORG_META: Record<ValidOrg, { label: string; subtitle: string }> = {
 
 @Component({
   selector: 'tpma-catalog-home',
-  imports: [RouterLink, TpmaCard, TpmaBadge, TpmaButton],
+  imports: [RouterLink, TpmaBadge, TpmaButton],
   templateUrl: './catalog-home.html',
 })
 export class CatalogHome {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly theme = inject(OrgThemeService);
+  private readonly api = inject(CatalogApiService);
 
   protected readonly org = toSignal(
     this.route.paramMap.pipe(
@@ -43,19 +44,25 @@ export class CatalogHome {
     return o ? ORG_META[o] : null;
   });
 
-  protected readonly listings = computed(() => {
-    const o = this.org();
-    return o ? DEMO_LISTINGS.filter((p) => p.org === o) : [];
-  });
+  protected readonly listings = signal<PropertyListing[]>([]);
+  protected readonly loading = signal(false);
 
   constructor() {
     effect(() => {
       const o = this.org();
-      if (o) {
-        this.theme.setOrg(o);
-      } else {
+      if (!o) {
         this.router.navigateByUrl('/catalog');
+        return;
       }
+      this.theme.setOrg(o);
+      this.loading.set(true);
+      this.api.getProperties(o).subscribe({
+        next: (items) => {
+          this.listings.set(items);
+          this.loading.set(false);
+        },
+        error: () => this.loading.set(false),
+      });
     });
   }
 }

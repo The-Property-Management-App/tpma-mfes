@@ -1,0 +1,68 @@
+@if (loading()) {
+  <p class="text-sm" style="color: var(--tpma-text-muted)">Loading property...</p>
+} @else if (property(); as p) {
+  <section class="space-y-6 max-w-4xl">
+    <a [routerLink]="['/catalog', p.org]" class="text-sm underline" style="color: var(--tpma-text-muted)">
+      &larr; Back to {{ p.org === 'havenwood' ? 'Havenwood' : 'Palmetto & Pearl' }}
+    </a>
+
+    <div class="overflow-hidden rounded-xl border" style="border-color: var(--tpma-border);">
+      <img
+        [src]="p.imageUrl"
+        [alt]="p.name"
+        class="w-full aspect-[16/9] max-h-[420px] object-cover"
+      />
+    </div>
+
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-semibold">{{ p.name }}</h1>
+        <p class="text-sm" style="color: var(--tpma-text-muted)">{{ p.location }}</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <tpma-badge variant="primary">{{ p.type }}</tpma-badge>
+        <tpma-badge [variant]="p.available ? 'accent' : 'neutral'">
+          {{ p.available ? 'Available' : (p.org === 'havenwood' ? 'Leased' : 'Booked') }}
+        </tpma-badge>
+      </div>
+    </div>
+
+    <tpma-card title="Overview" [subtitle]="p.rateLabel">
+      <div class="space-y-4">
+        <p class="text-sm">{{ p.summary }}</p>
+
+        <dl class="grid grid-cols-3 gap-4 text-sm pt-2 border-t" style="border-color: var(--tpma-border);">
+          <div>
+            <dt style="color: var(--tpma-text-muted)">Bedrooms</dt>
+            <dd class="font-medium">{{ p.beds }}</dd>
+          </div>
+          <div>
+            <dt style="color: var(--tpma-text-muted)">Bathrooms</dt>
+            <dd class="font-medium">{{ p.baths }}</dd>
+          </div>
+          <div>
+            <dt style="color: var(--tpma-text-muted)">Size</dt>
+            <dd class="font-medium">{{ p.sqft }} sq ft</dd>
+          </div>
+        </dl>
+
+        <div class="flex flex-wrap items-center gap-3 pt-2">
+          <button tpmaButton variant="primary" type="button" [disabled]="!p.available">
+            {{ p.org === 'palmetto-pearl' ? 'Request Stay' : 'Inquire About Lease' }}
+          </button>
+
+          @if (auth.hasEntitlement('lease:read') && p.org === 'havenwood') {
+            <a tpmaButton variant="secondary" routerLink="/catalog/lease">
+              Go to My Lease
+            </a>
+          }
+        </div>
+      </div>
+    </tpma-card>
+  </section>
+} @else {
+  <div class="space-y-3">
+    <p class="text-sm" style="color: var(--tpma-text-muted)">Property not found.</p>
+    <a tpmaButton variant="secondary" routerLink="/catalog">Back to Catalog</a>
+  </div>
+}

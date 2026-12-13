@@ -1,0 +1,156 @@
+<section class="space-y-8 max-w-4xl">
+  <div>
+    <h1 class="text-2xl font-semibold">My Stays</h1>
+    <p class="text-sm" style="color: var(--tpma-text-muted)">
+      Manage your active Palmetto &amp; Pearl reservation and review past stays.
+    </p>
+  </div>
+
+  <!-- Current Stay -->
+  @if (currentProperty(); as stay) {
+    <div class="space-y-3">
+      <h2 class="text-lg font-semibold">Current Stay</h2>
+      <article
+        class="overflow-hidden rounded-xl border grid grid-cols-1 md:grid-cols-3"
+        style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+      >
+        <a [routerLink]="['/catalog', stay.org, stay.id]" class="block">
+          <img [src]="stay.imageUrl" [alt]="stay.name" class="w-full h-full min-h-[200px] object-cover" />
+        </a>
+
+        <div class="p-5 md:col-span-2 space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <a [routerLink]="['/catalog', stay.org, stay.id]" class="text-lg font-semibold hover:underline">
+                {{ stay.name }}
+              </a>
+              <p class="text-sm" style="color: var(--tpma-text-muted)">
+                {{ stay.location }} &middot; Dec 11 – Dec 16, 2026
+              </p>
+            </div>
+            <tpma-badge variant="primary">Checked In</tpma-badge>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            @if (auth.hasEntitlement('payment:create')) {
+              @if (flags.isEnabled('payments.pay_stay')) {
+                <button
+                  tpmaButton
+                  variant="primary"
+                  type="button"
+                  [disabled]="balancePaid()"
+                  (click)="balancePaid.set(true)"
+                >
+                  {{ balancePaid() ? 'Balance Paid' : 'Pay Balance ($680.00)' }}
+                </button>
+              } @else {
+                <span class="text-sm" style="color: var(--tpma-text-muted)">
+                  Online stay payments are currently disabled.
+                </span>
+              }
+            }
+
+            @if (auth.hasEntitlement('maintenance:create') && flags.isEnabled('maintenance.requests')) {
+              <button tpmaButton variant="secondary" type="button" (click)="showMaintForm.set(!showMaintForm())">
+                Request Maintenance
+              </button>
+            }
+
+            <a tpmaButton variant="ghost" [routerLink]="['/catalog', stay.org, stay.id]">
+              Property Details
+            </a>
+          </div>
+
+          @if (showMaintForm()) {
+            <div class="space-y-2 pt-2 border-t" style="border-color: var(--tpma-border);">
+              <textarea
+                rows="2"
+                class="w-full rounded-lg border p-2.5 text-sm"
+                style="border-color: var(--tpma-border);"
+                placeholder="Describe the issue (e.g. patio lock, AC thermostat)..."
+                [ngModel]="maintText()"
+                (ngModelChange)="maintText.set($event)"
+              ></textarea>
+              <button tpmaButton variant="primary" type="button" (click)="submitMaintenance()">
+                Submit Request
+              </button>
+            </div>
+          }
+
+          @if (maintSubmitted(); as note) {
+            <p class="text-sm" style="color: var(--tpma-primary)">
+              Maintenance request logged: "{{ note }}"
+            </p>
+          }
+        </div>
+      </article>
+    </div>
+  }
+
+  <!-- Past Stay -->
+  @if (pastProperty(); as past) {
+    <div class="space-y-3">
+      <h2 class="text-lg font-semibold">Past Stays</h2>
+      <article
+        class="overflow-hidden rounded-xl border grid grid-cols-1 md:grid-cols-3"
+        style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+      >
+        <a [routerLink]="['/catalog', past.org, past.id]" class="block">
+          <img [src]="past.imageUrl" [alt]="past.name" class="w-full h-full min-h-[180px] object-cover" />
+        </a>
+
+        <div class="p-5 md:col-span-2 space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <a [routerLink]="['/catalog', past.org, past.id]" class="text-lg font-semibold hover:underline">
+                {{ past.name }}
+              </a>
+              <p class="text-sm" style="color: var(--tpma-text-muted)">
+                {{ past.location }} &middot; Oct 4 – Oct 8, 2026
+              </p>
+            </div>
+            <tpma-badge variant="neutral">Completed</tpma-badge>
+          </div>
+
+          @if (auth.hasEntitlement('review:create')) {
+            @if (reviewSubmitted(); as review) {
+              <p class="text-sm" style="color: var(--tpma-primary)">
+                Review submitted: {{ review }}
+              </p>
+            } @else {
+              <div class="space-y-2">
+                <div class="flex items-center gap-2 text-sm">
+                  <label for="rating" style="color: var(--tpma-text-muted)">Rating:</label>
+                  <select
+                    id="rating"
+                    class="rounded border px-2 py-1 text-sm"
+                    style="border-color: var(--tpma-border);"
+                    [ngModel]="reviewRating()"
+                    (ngModelChange)="reviewRating.set(+$event)"
+                  >
+                    <option [value]="5">5 — Excellent</option>
+                    <option [value]="4">4 — Great</option>
+                    <option [value]="3">3 — Good</option>
+                    <option [value]="2">2 — Fair</option>
+                    <option [value]="1">1 — Poor</option>
+                  </select>
+                </div>
+                <textarea
+                  rows="2"
+                  class="w-full rounded-lg border p-2.5 text-sm"
+                  style="border-color: var(--tpma-border);"
+                  placeholder="Share how your stay went..."
+                  [ngModel]="reviewText()"
+                  (ngModelChange)="reviewText.set($event)"
+                ></textarea>
+                <button tpmaButton variant="primary" type="button" (click)="submitReview()">
+                  Leave Review
+                </button>
+              </div>
+            }
+          }
+        </div>
+      </article>
+    </div>
+  }
+</section>

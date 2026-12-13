@@ -11,29 +11,52 @@
     </div>
   </div>
 
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-    @for (item of listings(); track item.id) {
-      <tpma-card [title]="item.name" [subtitle]="item.location">
-        <div class="space-y-4">
-          <div class="flex items-center gap-2">
-            <tpma-badge variant="primary">{{ item.type }}</tpma-badge>
-            <tpma-badge [variant]="item.available ? 'accent' : 'neutral'">
-              {{ item.available ? 'Available' : 'Leased' }}
-            </tpma-badge>
-          </div>
+  @if (loading()) {
+    <p class="text-sm" style="color: var(--tpma-text-muted)">Loading properties...</p>
+  } @else {
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      @for (item of listings(); track item.id) {
+        <article
+          class="overflow-hidden rounded-xl border flex flex-col"
+          style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+        >
+          <a [routerLink]="['/catalog', item.org, item.id]" class="block overflow-hidden">
+            <img
+              [src]="item.imageUrl"
+              [alt]="item.name"
+              loading="lazy"
+              class="w-full aspect-[16/10] object-cover transition-transform duration-200 hover:scale-105"
+            />
+          </a>
 
-          <div class="flex items-baseline justify-between">
-            <span class="text-lg font-semibold">{{ item.rateLabel }}</span>
-            <span class="text-sm" style="color: var(--tpma-text-muted)">
-              {{ item.beds }} bd · {{ item.baths }} ba
-            </span>
-          </div>
+          <div class="p-5 flex flex-col flex-1 gap-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h2 class="text-lg font-semibold leading-snug">{{ item.name }}</h2>
+                <p class="text-sm" style="color: var(--tpma-text-muted)">{{ item.location }}</p>
+              </div>
+              <tpma-badge [variant]="item.available ? 'accent' : 'neutral'">
+                {{ item.available ? 'Available' : (item.org === 'havenwood' ? 'Leased' : 'Booked') }}
+              </tpma-badge>
+            </div>
 
-          <button tpmaButton variant="primary" type="button" [disabled]="!item.available">
-            {{ item.type === 'Vacation Rental' ? 'Request Stay' : 'Inquire' }}
-          </button>
-        </div>
-      </tpma-card>
-    }
-  </div>
+            <p class="text-sm line-clamp-2" style="color: var(--tpma-text-muted)">
+              {{ item.summary }}
+            </p>
+
+            <div class="flex items-baseline justify-between pt-2 mt-auto border-t" style="border-color: var(--tpma-border);">
+              <span class="text-base font-semibold">{{ item.rateLabel }}</span>
+              <span class="text-xs" style="color: var(--tpma-text-muted)">
+                {{ item.beds }} bd &middot; {{ item.baths }} ba &middot; {{ item.sqft }} sq ft
+              </span>
+            </div>
+
+            <a tpmaButton variant="primary" [routerLink]="['/catalog', item.org, item.id]" class="text-center">
+              View Details
+            </a>
+          </div>
+        </article>
+      }
+    </div>
+  }
 </section>
