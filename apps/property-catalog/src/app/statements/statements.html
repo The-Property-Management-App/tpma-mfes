@@ -1,30 +1,151 @@
 <section class="space-y-6">
-  <div>
-    <h1 class="text-2xl font-semibold">Owner Statements</h1>
-    <p class="text-sm" style="color: var(--tpma-text-muted)">
-      Monthly income and payout summaries for your properties
-    </p>
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-semibold">Owner Statements</h1>
+      <p class="text-sm" style="color: var(--tpma-text-muted)">
+        {{ config().label }} portfolio &middot; {{ config().feeRate }}
+      </p>
+    </div>
+
+    <button tpmaButton variant="secondary" type="button" (click)="downloadCsv()">
+      Download CSV
+    </button>
   </div>
 
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-    @for (st of statements(); track st.id) {
-      <tpma-card [title]="st.period" [subtitle]="st.property">
-        <div class="space-y-3">
-          <tpma-badge [variant]="st.status === 'Paid' ? 'primary' : 'accent'">
-            {{ st.status }}
-          </tpma-badge>
-          <dl class="grid grid-cols-2 gap-4 text-sm">
-            <div>
-              <dt style="color: var(--tpma-text-muted)">Gross Income</dt>
-              <dd class="font-medium">{{ st.grossIncome }}</dd>
+  <!-- 90-day payout summary KPIs -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div
+      class="rounded-xl border p-4 space-y-1"
+      style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+    >
+      <p class="text-xs uppercase tracking-wide" style="color: var(--tpma-text-muted)">
+        Gross Revenue (Q4)
+      </p>
+      <p class="text-2xl font-semibold">{{ totals().gross | currency:'USD':'symbol':'1.0-0' }}</p>
+    </div>
+
+    <div
+      class="rounded-xl border p-4 space-y-1"
+      style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+    >
+      <p class="text-xs uppercase tracking-wide" style="color: var(--tpma-text-muted)">
+        Management Fees
+      </p>
+      <p class="text-2xl font-semibold">{{ totals().fees | currency:'USD':'symbol':'1.0-0' }}</p>
+    </div>
+
+    <div
+      class="rounded-xl border p-4 space-y-1"
+      style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+    >
+      <p class="text-xs uppercase tracking-wide" style="color: var(--tpma-text-muted)">
+        Maintenance
+      </p>
+      <p class="text-2xl font-semibold">{{ totals().maintenance | currency:'USD':'symbol':'1.0-0' }}</p>
+    </div>
+
+    <div
+      class="rounded-xl border p-4 space-y-1"
+      style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+    >
+      <p class="text-xs uppercase tracking-wide" style="color: var(--tpma-text-muted)">
+        Net Payout
+      </p>
+      <p class="text-2xl font-semibold" style="color: var(--tpma-primary)">
+        {{ totals().net | currency:'USD':'symbol':'1.0-0' }}
+      </p>
+    </div>
+  </div>
+
+  <!-- Owned properties in active org -->
+  @if (ownedProperties().length > 0) {
+    <div class="space-y-3">
+      <h2 class="text-lg font-semibold">My Properties in {{ config().label }}</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        @for (home of ownedProperties(); track home.id) {
+          <article
+            class="overflow-hidden rounded-xl border flex flex-col sm:flex-row"
+            style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+          >
+            <a [routerLink]="['/catalog', home.org, home.id]" class="sm:w-40 shrink-0 block">
+              <img
+                [src]="home.imageUrl"
+                [alt]="home.name"
+                class="w-full h-40 sm:h-full object-cover"
+              />
+            </a>
+            <div class="p-4 flex flex-col justify-between gap-2 flex-1">
+              <div>
+                <div class="flex items-start justify-between gap-2">
+                  <a [routerLink]="['/catalog', home.org, home.id]" class="font-semibold hover:underline">
+                    {{ home.name }}
+                  </a>
+                  <tpma-badge [variant]="home.available ? 'accent' : 'primary'">
+                    {{ home.available ? 'Available' : (home.org === 'havenwood' ? 'Leased' : 'Booked') }}
+                  </tpma-badge>
+                </div>
+                <p class="text-sm" style="color: var(--tpma-text-muted)">{{ home.location }}</p>
+              </div>
+              <p class="text-sm font-medium">{{ home.rateLabel }}</p>
             </div>
-            <div>
-              <dt style="color: var(--tpma-text-muted)">Net Payout</dt>
-              <dd class="font-medium">{{ st.netPayout }}</dd>
-            </div>
-          </dl>
-        </div>
-      </tpma-card>
-    }
+          </article>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- Monthly statements table -->
+  <div
+    class="rounded-xl border overflow-hidden"
+    style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+  >
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left">
+        <thead class="border-b" style="border-color: var(--tpma-border); color: var(--tpma-text-muted);">
+        <tr>
+          <th class="px-4 py-3 font-medium">Period</th>
+          <th class="px-4 py-3 font-medium text-right">Gross</th>
+          <th class="px-4 py-3 font-medium text-right">Mgmt Fee</th>
+          <th class="px-4 py-3 font-medium text-right">Maintenance</th>
+          <th class="px-4 py-3 font-medium text-right">Net Payout</th>
+          <th class="px-4 py-3 font-medium">Status</th>
+          <th class="px-4 py-3 font-medium text-right">Details</th>
+        </tr>
+        </thead>
+        <tbody>
+          @for (row of config().statements; track row.id) {
+            <tr class="border-b" style="border-color: var(--tpma-border);">
+              <td class="px-4 py-3 font-medium">
+                <div>{{ row.period }}</div>
+                <div class="text-xs" style="color: var(--tpma-text-muted)">{{ row.paidDate }}</div>
+              </td>
+              <td class="px-4 py-3 text-right">{{ row.grossRevenue | currency:'USD':'symbol':'1.0-0' }}</td>
+              <td class="px-4 py-3 text-right">-{{ row.managementFee | currency:'USD':'symbol':'1.0-0' }}</td>
+              <td class="px-4 py-3 text-right">-{{ row.maintenance | currency:'USD':'symbol':'1.0-0' }}</td>
+              <td class="px-4 py-3 text-right font-semibold" style="color: var(--tpma-primary)">
+                {{ row.netPayout | currency:'USD':'symbol':'1.0-0' }}
+              </td>
+              <td class="px-4 py-3">
+                <tpma-badge [variant]="row.status === 'Paid' ? 'accent' : 'neutral'">
+                  {{ row.status }}
+                </tpma-badge>
+              </td>
+              <td class="px-4 py-3 text-right">
+                <button tpmaButton variant="ghost" type="button" (click)="toggleDetails(row.id)">
+                  {{ expandedId() === row.id ? 'Hide' : 'Breakdown' }}
+                </button>
+              </td>
+            </tr>
+            @if (expandedId() === row.id) {
+              <tr class="border-b" style="background: var(--tpma-surface-muted); border-color: var(--tpma-border);">
+                <td colspan="7" class="px-4 py-3 text-sm" style="color: var(--tpma-text-muted)">
+                  {{ row.notes }}
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
   </div>
 </section>
