@@ -1,4 +1,4 @@
-<section class="space-y-6 max-w-2xl">
+<section class="space-y-6 max-w-4xl">
   <div>
     <h1 class="text-2xl font-semibold">My Lease</h1>
     <p class="text-sm" style="color: var(--tpma-text-muted)">
@@ -6,51 +6,98 @@
     </p>
   </div>
 
-  <tpma-card [title]="lease.property" [subtitle]="lease.location">
-    <div class="space-y-4">
-      <div class="flex items-center gap-2">
-        <tpma-badge variant="primary">Active Lease</tpma-badge>
-        <tpma-badge [variant]="paidThisMonth() ? 'accent' : 'neutral'">
-          {{ paidThisMonth() ? 'Paid for Period' : 'Due ' + lease.nextDueDate }}
-        </tpma-badge>
-      </div>
+  @if (property(); as home) {
+    <article
+      class="overflow-hidden rounded-xl border grid grid-cols-1 md:grid-cols-3"
+      style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+    >
+      <a [routerLink]="['/catalog', home.org, home.id]" class="block">
+        <img
+          [src]="home.imageUrl"
+          [alt]="home.name"
+          class="w-full h-full min-h-[220px] object-cover"
+        />
+      </a>
 
-      <dl class="grid grid-cols-2 gap-4 text-sm">
-        <div>
-          <dt style="color: var(--tpma-text-muted)">Lease Term</dt>
-          <dd class="font-medium">{{ lease.term }}</dd>
+      <div class="p-5 md:col-span-2 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <a [routerLink]="['/catalog', home.org, home.id]" class="text-lg font-semibold hover:underline">
+              {{ home.name }}
+            </a>
+            <p class="text-sm" style="color: var(--tpma-text-muted)">{{ home.location }}</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <tpma-badge variant="primary">Active Lease</tpma-badge>
+            <tpma-badge [variant]="paidThisMonth() ? 'accent' : 'neutral'">
+              {{ paidThisMonth() ? 'Paid for Period' : 'Due ' + lease.nextDueDate }}
+            </tpma-badge>
+          </div>
         </div>
-        <div>
-          <dt style="color: var(--tpma-text-muted)">Monthly Rent</dt>
-          <dd class="font-medium">{{ lease.monthlyRent }}</dd>
-        </div>
-      </dl>
 
-      <div class="flex flex-wrap items-center gap-3 pt-2">
-        @if (canPayRent()) {
-          @if (flags.isEnabled('payments.pay_rent')) {
-            <button
-              tpmaButton
-              variant="primary"
-              type="button"
-              [disabled]="paidThisMonth()"
-              (click)="payRent()"
-            >
-              {{ paidThisMonth() ? 'Payment Submitted' : 'Pay Rent' }}
-            </button>
-          } @else {
-            <span class="text-sm" style="color: var(--tpma-text-muted)">
-              Online rent payments are currently disabled.
-            </span>
+        <dl class="grid grid-cols-2 gap-4 text-sm">
+          <div>
+            <dt style="color: var(--tpma-text-muted)">Lease Term</dt>
+            <dd class="font-medium">{{ lease.term }}</dd>
+          </div>
+          <div>
+            <dt style="color: var(--tpma-text-muted)">Monthly Rent</dt>
+            <dd class="font-medium">{{ lease.monthlyRent }}</dd>
+          </div>
+        </dl>
+
+        <div class="flex flex-wrap items-center gap-3 pt-2">
+          @if (auth.hasEntitlement('payment:create')) {
+            @if (flags.isEnabled('payments.pay_rent')) {
+              <button
+                tpmaButton
+                variant="primary"
+                type="button"
+                [disabled]="paidThisMonth()"
+                (click)="payRent()"
+              >
+                {{ paidThisMonth() ? 'Payment Submitted' : 'Pay Rent' }}
+              </button>
+            } @else {
+              <span class="text-sm" style="color: var(--tpma-text-muted)">
+                Online rent payments are currently disabled.
+              </span>
+            }
           }
+
+          @if (auth.hasEntitlement('maintenance:create') && flags.isEnabled('maintenance.requests')) {
+            <button tpmaButton variant="secondary" type="button" (click)="showMaintForm.set(!showMaintForm())">
+              Request Maintenance
+            </button>
+          }
+
+          <a tpmaButton variant="ghost" [routerLink]="['/catalog', home.org, home.id]">
+            Property Details
+          </a>
+        </div>
+
+        @if (showMaintForm()) {
+          <div class="space-y-2 pt-2 border-t" style="border-color: var(--tpma-border);">
+            <textarea
+              rows="2"
+              class="w-full rounded-lg border p-2.5 text-sm"
+              style="border-color: var(--tpma-border);"
+              placeholder="Describe the maintenance issue..."
+              [ngModel]="maintText()"
+              (ngModelChange)="maintText.set($event)"
+            ></textarea>
+            <button tpmaButton variant="primary" type="button" (click)="submitMaintenance()">
+              Submit Request
+            </button>
+          </div>
         }
-        @if (flags.isEnabled('maintenance.requests')) {
-          <button tpmaButton variant="secondary" type="button">
-            Request Maintenance
-          </button>
+
+        @if (maintSubmitted(); as note) {
+          <p class="text-sm" style="color: var(--tpma-primary)">
+            Maintenance request logged: "{{ note }}"
+          </p>
         }
       </div>
-
-    </div>
-  </tpma-card>
+    </article>
+  }
 </section>
