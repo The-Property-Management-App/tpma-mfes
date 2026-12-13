@@ -9,6 +9,8 @@ import { CatalogApiService, PropertyListing } from '../catalog-api.service';
 type ValidOrg = 'palmetto-pearl' | 'havenwood';
 type AvailabilityFilter = 'all' | 'available' | 'unavailable';
 
+const PAGE_SIZE = 12;
+
 const ORG_META: Record<ValidOrg, { label: string; subtitle: string; unavailableLabel: string }> = {
   havenwood: {
     label: 'Havenwood',
@@ -54,6 +56,7 @@ export class CatalogHome {
   protected readonly searchQuery = signal('');
   protected readonly availability = signal<AvailabilityFilter>('all');
   protected readonly minBeds = signal(0);
+  protected readonly visibleCount = signal(PAGE_SIZE);
 
   protected readonly hasActiveFilters = computed(
     () =>
@@ -79,6 +82,14 @@ export class CatalogHome {
     });
   });
 
+  protected readonly visibleListings = computed(() =>
+    this.filteredListings().slice(0, this.visibleCount())
+  );
+
+  protected readonly remainingCount = computed(() =>
+    Math.max(0, this.filteredListings().length - this.visibleListings().length)
+  );
+
   constructor() {
     effect(() => {
       const o = this.org();
@@ -99,9 +110,29 @@ export class CatalogHome {
     });
   }
 
+  protected onSearchChange(value: string): void {
+    this.searchQuery.set(value);
+    this.visibleCount.set(PAGE_SIZE);
+  }
+
+  protected onAvailabilityChange(value: AvailabilityFilter): void {
+    this.availability.set(value);
+    this.visibleCount.set(PAGE_SIZE);
+  }
+
+  protected onMinBedsChange(value: number): void {
+    this.minBeds.set(value);
+    this.visibleCount.set(PAGE_SIZE);
+  }
+
+  protected showMore(): void {
+    this.visibleCount.update((n) => n + PAGE_SIZE);
+  }
+
   protected clearFilters(): void {
     this.searchQuery.set('');
     this.availability.set('all');
     this.minBeds.set(0);
+    this.visibleCount.set(PAGE_SIZE);
   }
 }

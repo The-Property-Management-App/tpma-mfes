@@ -22,7 +22,7 @@
       class="flex-1 rounded-lg border px-3 py-2 text-sm"
       style="border-color: var(--tpma-border);"
       [ngModel]="searchQuery()"
-      (ngModelChange)="searchQuery.set($event)"
+      (ngModelChange)="onSearchChange($event)"
     />
 
     <div class="flex flex-wrap items-center gap-3">
@@ -31,7 +31,7 @@
         class="rounded-lg border px-3 py-2 text-sm"
         style="background: var(--tpma-surface); border-color: var(--tpma-border);"
         [ngModel]="availability()"
-        (ngModelChange)="availability.set($event)"
+        (ngModelChange)="onAvailabilityChange($event)"
       >
         <option value="all">All statuses</option>
         <option value="available">Available only</option>
@@ -43,7 +43,7 @@
         class="rounded-lg border px-3 py-2 text-sm"
         style="background: var(--tpma-surface); border-color: var(--tpma-border);"
         [ngModel]="minBeds()"
-        (ngModelChange)="minBeds.set(+$event)"
+        (ngModelChange)="onMinBedsChange(+$event)"
       >
         <option [value]="0">Any beds</option>
         <option [value]="2">2+ beds</option>
@@ -63,7 +63,7 @@
     <p class="text-sm" style="color: var(--tpma-text-muted)">Loading properties...</p>
   } @else {
     <p class="text-sm" style="color: var(--tpma-text-muted)">
-      Showing {{ filteredListings().length }} of {{ listings().length }} properties
+      Showing {{ visibleListings().length }} of {{ filteredListings().length }} properties
     </p>
 
     @if (filteredListings().length === 0) {
@@ -80,7 +80,7 @@
       </div>
     } @else {
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        @for (item of filteredListings(); track item.id) {
+        @for (item of visibleListings(); track item.id) {
           <article
             class="overflow-hidden rounded-xl border flex flex-col"
             style="background: var(--tpma-surface); border-color: var(--tpma-border);"
@@ -123,6 +123,14 @@
           </article>
         }
       </div>
+
+      @if (remainingCount() > 0) {
+        <div class="flex justify-center pt-2">
+          <button tpmaButton variant="secondary" type="button" (click)="showMore()">
+            Show More ({{ remainingCount() }} remaining)
+          </button>
+        </div>
+      }
     }
   }
 </section>
