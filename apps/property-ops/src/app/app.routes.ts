@@ -4,6 +4,7 @@ import { OpsHome } from './ops-home/ops-home';
 import { Maintenance } from './maintenance/maintenance';
 import { Reports } from './reports/reports';
 import { Flags } from "./flags/flags";
+import { AccountLookup } from "./account-lookup/account-lookup";
 
 export const appRoutes: Route[] = [
   {
@@ -25,5 +26,10 @@ export const appRoutes: Route[] = [
     path: 'flags',
     component: Flags,
     canActivate: [authGuard, entitlementGuard('flags:manage')],
+  },
+  {
+    path: 'accounts',
+    component: AccountLookup,
+    canActivate: [authGuard, entitlementGuard('account:read')],
   },
 ];
