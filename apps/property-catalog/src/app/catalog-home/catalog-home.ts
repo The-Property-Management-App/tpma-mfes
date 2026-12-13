@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -11,6 +11,7 @@ type AvailabilityFilter = 'all' | 'available' | 'unavailable';
 
 const PAGE_SIZE = 12;
 
+// TODO: load orgs from API/tenant config
 const ORG_META: Record<ValidOrg, { label: string; subtitle: string; unavailableLabel: string }> = {
   havenwood: {
     label: 'Havenwood',
@@ -89,6 +90,7 @@ export class CatalogHome {
   protected readonly remainingCount = computed(() =>
     Math.max(0, this.filteredListings().length - this.visibleListings().length)
   );
+  private lastActiveOrg: string | null | undefined = undefined;
 
   constructor() {
     effect(() => {
@@ -107,6 +109,17 @@ export class CatalogHome {
         },
         error: () => this.loading.set(false),
       });
+    });
+    effect(() => {
+      const active = this.theme.activeOrg();
+      const previous = this.lastActiveOrg;
+      this.lastActiveOrg = active;
+      // Skip the first run so a typed or deep-linked URL always wins on page load.
+      if (previous === undefined || !active || active === previous) return;
+      const routeOrg = untracked(this.org);
+      if (routeOrg && routeOrg !== active) {
+        this.router.navigate(['/catalog', active]);
+      }
     });
   }
 
