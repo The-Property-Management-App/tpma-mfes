@@ -1,26 +1,30 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { OrgThemeService, TpmaBadge, TpmaButton } from '@tpma/ui';
 import { CatalogApiService, PropertyListing } from '../catalog-api.service';
 
 type ValidOrg = 'palmetto-pearl' | 'havenwood';
+type AvailabilityFilter = 'all' | 'available' | 'unavailable';
 
-const ORG_META: Record<ValidOrg, { label: string; subtitle: string }> = {
+const ORG_META: Record<ValidOrg, { label: string; subtitle: string; unavailableLabel: string }> = {
   havenwood: {
     label: 'Havenwood',
     subtitle: 'Single-family homes available for lease',
+    unavailableLabel: 'Leased',
   },
   'palmetto-pearl': {
     label: 'Palmetto & Pearl',
     subtitle: 'Gulf Coast vacation rentals',
+    unavailableLabel: 'Booked',
   },
 };
 
 @Component({
   selector: 'tpma-catalog-home',
-  imports: [RouterLink, TpmaBadge, TpmaButton],
+  imports: [RouterLink, FormsModule, TpmaBadge, TpmaButton],
   templateUrl: './catalog-home.html',
 })
 export class CatalogHome {
@@ -47,6 +51,34 @@ export class CatalogHome {
   protected readonly listings = signal<PropertyListing[]>([]);
   protected readonly loading = signal(false);
 
+  protected readonly searchQuery = signal('');
+  protected readonly availability = signal<AvailabilityFilter>('all');
+  protected readonly minBeds = signal(0);
+
+  protected readonly hasActiveFilters = computed(
+    () =>
+      this.searchQuery().trim().length > 0 ||
+      this.availability() !== 'all' ||
+      this.minBeds() > 0
+  );
+
+  protected readonly filteredListings = computed(() => {
+    const query = this.searchQuery().trim().toLowerCase();
+    const avail = this.availability();
+    const beds = this.minBeds();
+
+    return this.listings().filter((item) => {
+      if (avail === 'available' && !item.available) return false;
+      if (avail === 'unavailable' && item.available) return false;
+      if (beds > 0 && item.beds < beds) return false;
+      if (query) {
+        const haystack = `${item.name} ${item.location} ${item.summary}`.toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
+      return true;
+    });
+  });
+
   constructor() {
     effect(() => {
       const o = this.org();
@@ -55,6 +87,7 @@ export class CatalogHome {
         return;
       }
       this.theme.setOrg(o);
+      this.clearFilters();
       this.loading.set(true);
       this.api.getProperties(o).subscribe({
         next: (items) => {
@@ -64,5 +97,11 @@ export class CatalogHome {
         error: () => this.loading.set(false),
       });
     });
+  }
+
+  protected clearFilters(): void {
+    this.searchQuery.set('');
+    this.availability.set('all');
+    this.minBeds.set(0);
   }
 }

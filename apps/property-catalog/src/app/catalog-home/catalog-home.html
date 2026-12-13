@@ -11,52 +11,118 @@
     </div>
   </div>
 
+  <!-- Search & filter bar -->
+  <div
+    class="rounded-xl border p-4 flex flex-col md:flex-row md:items-center gap-3"
+    style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+  >
+    <input
+      type="search"
+      placeholder="Search by name, city, or feature..."
+      class="flex-1 rounded-lg border px-3 py-2 text-sm"
+      style="border-color: var(--tpma-border);"
+      [ngModel]="searchQuery()"
+      (ngModelChange)="searchQuery.set($event)"
+    />
+
+    <div class="flex flex-wrap items-center gap-3">
+      <select
+        aria-label="Availability"
+        class="rounded-lg border px-3 py-2 text-sm"
+        style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+        [ngModel]="availability()"
+        (ngModelChange)="availability.set($event)"
+      >
+        <option value="all">All statuses</option>
+        <option value="available">Available only</option>
+        <option value="unavailable">{{ meta()?.unavailableLabel ?? 'Unavailable' }}</option>
+      </select>
+
+      <select
+        aria-label="Minimum bedrooms"
+        class="rounded-lg border px-3 py-2 text-sm"
+        style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+        [ngModel]="minBeds()"
+        (ngModelChange)="minBeds.set(+$event)"
+      >
+        <option [value]="0">Any beds</option>
+        <option [value]="2">2+ beds</option>
+        <option [value]="3">3+ beds</option>
+        <option [value]="4">4+ beds</option>
+      </select>
+
+      @if (hasActiveFilters()) {
+        <button tpmaButton variant="ghost" type="button" (click)="clearFilters()">
+          Clear
+        </button>
+      }
+    </div>
+  </div>
+
   @if (loading()) {
     <p class="text-sm" style="color: var(--tpma-text-muted)">Loading properties...</p>
   } @else {
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-      @for (item of listings(); track item.id) {
-        <article
-          class="overflow-hidden rounded-xl border flex flex-col"
-          style="background: var(--tpma-surface); border-color: var(--tpma-border);"
-        >
-          <a [routerLink]="['/catalog', item.org, item.id]" class="block overflow-hidden">
-            <img
-              [src]="item.imageUrl"
-              [alt]="item.name"
-              loading="lazy"
-              class="w-full aspect-[16/10] object-cover transition-transform duration-200 hover:scale-105"
-            />
-          </a>
+    <p class="text-sm" style="color: var(--tpma-text-muted)">
+      Showing {{ filteredListings().length }} of {{ listings().length }} properties
+    </p>
 
-          <div class="p-5 flex flex-col flex-1 gap-3">
-            <div class="flex items-start justify-between gap-2">
-              <div>
-                <h2 class="text-lg font-semibold leading-snug">{{ item.name }}</h2>
-                <p class="text-sm" style="color: var(--tpma-text-muted)">{{ item.location }}</p>
-              </div>
-              <tpma-badge [variant]="item.available ? 'accent' : 'neutral'">
-                {{ item.available ? 'Available' : (item.org === 'havenwood' ? 'Leased' : 'Booked') }}
-              </tpma-badge>
-            </div>
-
-            <p class="text-sm line-clamp-2" style="color: var(--tpma-text-muted)">
-              {{ item.summary }}
-            </p>
-
-            <div class="flex items-baseline justify-between pt-2 mt-auto border-t" style="border-color: var(--tpma-border);">
-              <span class="text-base font-semibold">{{ item.rateLabel }}</span>
-              <span class="text-xs" style="color: var(--tpma-text-muted)">
-                {{ item.beds }} bd &middot; {{ item.baths }} ba &middot; {{ item.sqft }} sq ft
-              </span>
-            </div>
-
-            <a tpmaButton variant="primary" [routerLink]="['/catalog', item.org, item.id]" class="text-center">
-              View Details
+    @if (filteredListings().length === 0) {
+      <div
+        class="rounded-xl border p-8 text-center space-y-3"
+        style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+      >
+        <p class="text-sm" style="color: var(--tpma-text-muted)">
+          No properties match your current filters.
+        </p>
+        <button tpmaButton variant="secondary" type="button" (click)="clearFilters()">
+          Reset Filters
+        </button>
+      </div>
+    } @else {
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        @for (item of filteredListings(); track item.id) {
+          <article
+            class="overflow-hidden rounded-xl border flex flex-col"
+            style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+          >
+            <a [routerLink]="['/catalog', item.org, item.id]" class="block overflow-hidden">
+              <img
+                [src]="item.imageUrl"
+                [alt]="item.name"
+                loading="lazy"
+                class="w-full aspect-[16/10] object-cover transition-transform duration-200 hover:scale-105"
+              />
             </a>
-          </div>
-        </article>
-      }
-    </div>
+
+            <div class="p-5 flex flex-col flex-1 gap-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h2 class="text-lg font-semibold leading-snug">{{ item.name }}</h2>
+                  <p class="text-sm" style="color: var(--tpma-text-muted)">{{ item.location }}</p>
+                </div>
+                <tpma-badge [variant]="item.available ? 'accent' : 'neutral'">
+                  {{ item.available ? 'Available' : (item.org === 'havenwood' ? 'Leased' : 'Booked') }}
+                </tpma-badge>
+              </div>
+
+              <p class="text-sm line-clamp-2" style="color: var(--tpma-text-muted)">
+                {{ item.summary }}
+              </p>
+
+              <div class="flex items-baseline justify-between pt-2 mt-auto border-t" style="border-color: var(--tpma-border);">
+                <span class="text-base font-semibold">{{ item.rateLabel }}</span>
+                <span class="text-xs" style="color: var(--tpma-text-muted)">
+                  {{ item.beds }} bd &middot; {{ item.baths }} ba &middot; {{ item.sqft }} sq ft
+                </span>
+              </div>
+
+              <a tpmaButton variant="primary" [routerLink]="['/catalog', item.org, item.id]" class="text-center">
+                View Details
+              </a>
+            </div>
+          </article>
+        }
+      </div>
+    }
   }
 </section>
