@@ -1,37 +1,107 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
 import { OrgThemeService } from '@tpma/ui';
+import { OpsApiService, OpsPropertyListing } from '../ops-api.service';
 
-interface OpsProperty {
-  id: string;
-  org: 'palmetto-pearl' | 'havenwood';
-  name: string;
-  location: string;
-  status: 'Occupied' | 'Available' | 'Maintenance';
-  openTickets: number;
-}
-
-const DEMO_OPS_PROPERTIES: OpsProperty[] = [
-  { id: 'pp-1', org: 'palmetto-pearl', name: 'Emerald Dune Villa', location: 'Destin, FL', status: 'Occupied', openTickets: 1 },
-  { id: 'pp-2', org: 'palmetto-pearl', name: 'Gulf Breeze Cottage', location: '30A, FL', status: 'Available', openTickets: 0 },
-  { id: 'hw-1', org: 'havenwood', name: '412 Oakridge Trail', location: 'Woodstock, GA', status: 'Available', openTickets: 0 },
-  { id: 'hw-2', org: 'havenwood', name: '118 Maple Hollow Ct', location: 'Canton, GA', status: 'Occupied', openTickets: 2 },
-];
+type StatusFilter = 'all' | 'available' | 'unavailable';
 
 @Component({
   selector: 'tpma-ops-home',
-  imports: [MatCardModule, MatTableModule, MatChipsModule],
+  imports: [
+    FormsModule,
+    MatCardModule,
+    MatChipsModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatPaginatorModule,
+    MatSelectModule,
+    MatTableModule,
+  ],
   templateUrl: './ops-home.html',
 })
 export class OpsHome {
   private readonly theme = inject(OrgThemeService);
+  private readonly api = inject(OpsApiService);
 
-  protected readonly activeOrg = this.theme.activeOrg;
-  protected readonly displayedColumns = ['name', 'location', 'status', 'openTickets'];
-  protected readonly properties = computed(() => {
-    const org = this.activeOrg();
-    return org ? DEMO_OPS_PROPERTIES.filter((p) => p.org === org) : DEMO_OPS_PROPERTIES;
+  protected readonly activeOrg = computed(() => this.theme.activeOrg() ?? 'havenwood');
+  protected readonly unavailableLabel = computed(() =>
+    this.activeOrg() === 'havenwood' ? 'Leased' : 'Booked'
+  );
+
+  protected readonly properties = signal<OpsPropertyListing[]>([]);
+  protected readonly loading = signal(false);
+
+  protected readonly searchQuery = signal('');
+  protected readonly statusFilter = signal<StatusFilter>('all');
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(10);
+
+  protected readonly displayedColumns = ['property', 'specs', 'rate', 'status'];
+
+  protected readonly kpis = computed(() => {
+    const all = this.properties();
+    const available = all.filter((p) => p.available).length;
+    return {
+      total: all.length,
+      available,
+      unavailable: all.length - available,
+    };
   });
+
+  protected readonly filtered = computed(() => {
+    const q = this.searchQuery().trim().toLowerCase();
+    const status = this.statusFilter();
+
+    return this.properties().filter((p) => {
+      if (status === 'available' && !p.available) return false;
+      if (status === 'unavailable' && p.available) return false;
+      if (q && !`${p.name} ${p.location} ${p.id}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  });
+
+  protected readonly paged = computed(() => {
+    const start = this.pageIndex() * this.pageSize();
+    return this.filtered().slice(start, start + this.pageSize());
+  });
+
+  constructor() {
+    effect(() => {
+      const org = this.activeOrg();
+      this.searchQuery.set('');
+      this.statusFilter.set('all');
+      this.pageIndex.set(0);
+      this.loading.set(true);
+
+      this.api.getProperties(org).subscribe({
+        next: (items) => {
+          this.properties.set(items);
+          this.loading.set(false);
+        },
+        error: () => this.loading.set(false),
+      });
+    });
+  }
+
+  protected onSearchChange(value: string): void {
+    this.searchQuery.set(value);
+    this.pageIndex.set(0);
+  }
+
+  protected onStatusChange(value: StatusFilter): void {
+    this.statusFilter.set(value);
+    this.pageIndex.set(0);
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageIndex.set(event.pageIndex);
+    this.pageSize.set(event.pageSize);
+  }
 }
