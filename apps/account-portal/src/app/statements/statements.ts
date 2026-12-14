@@ -2,8 +2,9 @@ import { CurrencyPipe } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '@tpma/auth';
-import { OrgThemeService, TpmaBadge, TpmaButton } from '@tpma/ui';
+import { TpmaBadge, TpmaButton } from '@tpma/ui';
 import { CatalogApiService, PropertyListing } from '../catalog-api.service';
+import {forkJoin} from "rxjs";
 
 interface OwnerStatement {
   id: string;
@@ -110,59 +111,39 @@ const ORG_CONFIG: Record<
 })
 export class Statements {
   private readonly auth = inject(AuthService);
-  protected readonly theme = inject(OrgThemeService);
   private readonly api = inject(CatalogApiService);
 
-  protected readonly ownedProperties = signal<PropertyListing[]>([]);
   protected readonly expandedId = signal<string | null>(null);
-
-  protected readonly activeOrg = computed(
-    () => this.theme.activeOrg() ?? this.auth.user()?.orgs?.[0] ?? 'havenwood'
+  private readonly properties = signal<PropertyListing[]>([]);
+  protected readonly sections = computed(() =>
+    (this.auth.user()?.orgs ?? [])
+      .filter((org) => org in ORG_CONFIG)
+      .map((org) => {
+        const c = ORG_CONFIG[org];
+        const sum = (k: keyof OwnerStatement) =>
+          c.statements.reduce((t, r) => t + (r[k] as number), 0);
+        return {
+          org,
+          ...c,
+          totals: { gross: sum('grossRevenue'), fees: sum('managementFee'), maintenance: sum('maintenance'), net: sum('netPayout') },
+        };
+      })
   );
-
-  protected readonly config = computed(
-    () => ORG_CONFIG[this.activeOrg()] ?? ORG_CONFIG['havenwood']
-  );
-
-  protected readonly totals = computed(() => {
-    const rows = this.config().statements;
-    return {
-      gross: rows.reduce((sum, r) => sum + r.grossRevenue, 0),
-      fees: rows.reduce((sum, r) => sum + r.managementFee, 0),
-      maintenance: rows.reduce((sum, r) => sum + r.maintenance, 0),
-      net: rows.reduce((sum, r) => sum + r.netPayout, 0),
-    };
-  });
 
   constructor() {
     effect(() => {
-      const org = this.activeOrg();
-      const ids = new Set(this.config().ownedIds);
-      this.expandedId.set(null);
-
-      this.api.getProperties(org).subscribe((items) => {
-        this.ownedProperties.set(items.filter((p) => ids.has(p.id)));
-      });
+      const orgs = this.sections().map((s) => s.org);
+      forkJoin(orgs.map((o) => this.api.getProperties(o)))
+        .subscribe((lists) => this.properties.set(lists.flat()));
     });
+  }
+  protected ownedIn(org: string): PropertyListing[] {
+    const ids = new Set(ORG_CONFIG[org].ownedIds);
+    return this.properties().filter((p) => ids.has(p.id));
   }
 
   protected toggleDetails(id: string): void {
     this.expandedId.update((current) => (current === id ? null : id));
   }
 
-  protected downloadCsv(): void {
-    const org = this.activeOrg();
-    const header = 'Period,Gross Revenue,Management Fee,Maintenance,Net Payout,Status,Date';
-    const lines = this.config().statements.map(
-      (s) =>
-        `"${s.period}",${s.grossRevenue},${s.managementFee},${s.maintenance},${s.netPayout},"${s.status}","${s.paidDate}"`
-    );
-    const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `tpma-statements-${org}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  }
 }

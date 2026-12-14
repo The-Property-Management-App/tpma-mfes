@@ -25,14 +25,14 @@ export class Lease implements OnInit {
 
   protected readonly lease = {
     propertyId: 'hw-2',
+    org: 'havenwood',
     term: 'Jan 1, 2026 – Dec 31, 2026',
     monthlyRent: '$2,150.00',
     nextDueDate: 'Jan 1, 2027',
   };
 
   ngOnInit(): void {
-    const userOrg = this.auth.user()?.orgs?.[0] ?? 'havenwood';
-    this.theme.setOrg(userOrg);
+    this.theme.setOrg(this.lease.org);
 
     this.api.getProperty(this.lease.propertyId).subscribe((item) => {
       this.property.set(item);

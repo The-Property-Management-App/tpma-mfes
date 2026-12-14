@@ -2,7 +2,7 @@ import { Component, inject, ViewEncapsulation, computed } from '@angular/core';
 import {RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
 import { AuthService } from "@tpma/auth";
 
-const ENTITLEMENTS = ['reservation:read','statements:read','lease:read'];
+const ENTITLEMENTS = ['reservation:read','statement:read','lease:read'];
 
 @Component({
   selector: 'tpma-account-shell', imports: [RouterOutlet, RouterLink, RouterLinkActive],

@@ -30,8 +30,7 @@ export class Stays implements OnInit {
   protected readonly reviewSubmitted = signal<string | null>(null);
 
   ngOnInit(): void {
-    const userOrg = this.auth.user()?.orgs?.[0] ?? 'palmetto-pearl';
-    this.theme.setOrg(userOrg);
+    this.theme.setOrg('palmetto-pearl');
 
     this.api.getProperties('palmetto-pearl').subscribe((items) => {
       this.currentProperty.set(items.find((p) => p.id === 'pp-1') ?? items[0] ?? null);
