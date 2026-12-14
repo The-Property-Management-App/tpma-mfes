@@ -1,6 +1,6 @@
 import { CanActivateFn, Route, Router } from '@angular/router';
 import {AuthService, entitlementGuard} from '@tpma/auth';
-import { AccountShell } from './account-shell';
+import { AccountShell } from './shell/account-shell';
 import { Lease } from './lease/lease';
 import { Stays } from './stays/stays';
 import { Statements } from './statements/statements';
