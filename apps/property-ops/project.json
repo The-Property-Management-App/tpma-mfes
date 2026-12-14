@@ -11,6 +11,7 @@
   "targets": {
     "build": {
       "executor": "@angular-architects/native-federation:build",
+      "defaultConfiguration": "production",
       "options": {
         "cacheExternalArtifacts": true,
         "tsConfig": "apps/property-ops/tsconfig.federation.json"
@@ -23,8 +24,7 @@
           "target": "property-ops:esbuild:development",
           "dev": true
         }
-      },
-      "defaultConfiguration": "production"
+      }
     },
     "serve": {
       "executor": "@angular-architects/native-federation:build",

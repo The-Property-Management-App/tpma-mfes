@@ -110,17 +110,6 @@ export class CatalogHome {
         error: () => this.loading.set(false),
       });
     });
-    effect(() => {
-      const active = this.theme.activeOrg();
-      const previous = this.lastActiveOrg;
-      this.lastActiveOrg = active;
-      // Skip the first run so a typed or deep-linked URL always wins on page load.
-      if (previous === undefined || !active || active === previous) return;
-      const routeOrg = untracked(this.org);
-      if (routeOrg && routeOrg !== active) {
-        this.router.navigate(['/catalog', active]);
-      }
-    });
   }
 
   protected onSearchChange(value: string): void {
