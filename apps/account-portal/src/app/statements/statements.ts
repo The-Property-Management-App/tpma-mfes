@@ -2,7 +2,7 @@ import { CurrencyPipe } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '@tpma/auth';
-import { TpmaBadge, TpmaButton } from '@tpma/ui';
+import {OrgThemeService, TpmaBadge, TpmaButton} from '@tpma/ui';
 import { CatalogApiService, PropertyListing } from '../catalog-api.service';
 import {forkJoin} from "rxjs";
 
@@ -115,6 +115,12 @@ export class Statements {
 
   protected readonly expandedId = signal<string | null>(null);
   private readonly properties = signal<PropertyListing[]>([]);
+  protected readonly theme = inject(OrgThemeService);
+  protected readonly selectedOrg = signal<string | null>(null);
+  protected readonly current = computed(() => {
+    const list = this.sections();
+    return list.find((s) => s.org === this.selectedOrg()) ?? list[0];
+  });
   protected readonly sections = computed(() =>
     (this.auth.user()?.orgs ?? [])
       .filter((org) => org in ORG_CONFIG)
@@ -135,6 +141,10 @@ export class Statements {
       const orgs = this.sections().map((s) => s.org);
       forkJoin(orgs.map((o) => this.api.getProperties(o)))
         .subscribe((lists) => this.properties.set(lists.flat()));
+    });
+    effect(() => {
+      const org = this.current()?.org;
+      if (org) this.theme.setOrg(org);
     });
   }
   protected ownedIn(org: string): PropertyListing[] {

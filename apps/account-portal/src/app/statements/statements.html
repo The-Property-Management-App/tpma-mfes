@@ -1,8 +1,19 @@
-@for (s of sections(); track s.org) {
+@if (current(); as s) {
 <section class="space-y-6">
   <div class="flex flex-wrap items-center justify-between gap-4">
     <div>
       <h1 class="text-2xl font-semibold">Owner Statements</h1>
+      @if (sections().length > 1) {
+        <div class="flex gap-2">
+          @for (opt of sections(); track opt.org) {
+            <button tpmaButton type="button"
+                    [variant]="opt.org === s.org ? 'primary' : 'secondary'"
+                    (click)="selectedOrg.set(opt.org)">
+              {{ opt.label }}
+            </button>
+          }
+        </div>
+      }
       <p class="text-sm" style="color: var(--tpma-text-muted)">
         {{ s.label }} portfolio &middot; {{ s.feeRate }}
       </p>
