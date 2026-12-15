@@ -2,19 +2,25 @@
   <div>
     <h1 class="text-2xl font-semibold">My Lease</h1>
     <p class="text-sm" style="color: var(--tpma-text-muted)">
-      Active Havenwood residential lease
+      Your Havenwood residential lease
     </p>
   </div>
 
-  @if (property(); as home) {
+  @if (!loaded()) {
+    <p class="text-sm" style="color: var(--tpma-text-muted)">Loading your lease…</p>
+  } @else if (loadFailed()) {
+    <p class="text-sm" style="color: var(--tpma-text-muted)">
+      We couldn't load your lease right now. Please try again later.
+    </p>
+  } @else if (lease(); as l) {
     <article
       class="overflow-hidden rounded-xl border grid grid-cols-1 md:grid-cols-3"
       style="background: var(--tpma-surface); border-color: var(--tpma-border);"
     >
-      <a [routerLink]="['/catalog', home.org, home.id]" class="block">
+      <a [routerLink]="['/catalog', l.property.org, l.property.id]" class="block">
         <img
-          [src]="home.imageUrl"
-          [alt]="home.name"
+          [src]="l.property.imageUrl"
+          [alt]="l.property.name"
           class="w-full h-full min-h-[220px] object-cover"
         />
       </a>
@@ -22,32 +28,42 @@
       <div class="p-5 md:col-span-2 space-y-4">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <a [routerLink]="['/catalog', home.org, home.id]" class="text-lg font-semibold hover:underline">
-              {{ home.name }}
+            <a [routerLink]="['/catalog', l.property.org, l.property.id]" class="text-lg font-semibold hover:underline">
+              {{ l.property.name }}
             </a>
-            <p class="text-sm" style="color: var(--tpma-text-muted)">{{ home.location }}</p>
+            <p class="text-sm" style="color: var(--tpma-text-muted)">{{ l.property.location }}</p>
           </div>
           <div class="flex items-center gap-2">
-            <tpma-badge variant="primary">Active Lease</tpma-badge>
-            <tpma-badge [variant]="paidThisMonth() ? 'accent' : 'neutral'">
-              {{ paidThisMonth() ? 'Paid for Period' : 'Due ' + lease.nextDueDate }}
+            <tpma-badge [variant]="l.status === 'ACTIVE' ? 'primary' : 'neutral'">
+              {{ statusLabel[l.status] }}
             </tpma-badge>
+            @if (nextDueDate(); as due) {
+              <tpma-badge [variant]="paidThisMonth() ? 'accent' : 'neutral'">
+                {{ paidThisMonth() ? 'Paid for Period' : 'Due ' + (due | date: 'mediumDate' : 'UTC') }}
+              </tpma-badge>
+            }
           </div>
         </div>
 
         <dl class="grid grid-cols-2 gap-4 text-sm">
           <div>
             <dt style="color: var(--tpma-text-muted)">Lease Term</dt>
-            <dd class="font-medium">{{ lease.term }}</dd>
+            <dd class="font-medium">
+              {{ l.startDate | date: 'mediumDate' : 'UTC' }} – {{ l.endDate | date: 'mediumDate' : 'UTC' }}
+            </dd>
           </div>
           <div>
             <dt style="color: var(--tpma-text-muted)">Monthly Rent</dt>
-            <dd class="font-medium">{{ lease.monthlyRent }}</dd>
+            <dd class="font-medium">{{ l.rentCents / 100 | currency: 'USD' }}</dd>
+          </div>
+          <div>
+            <dt style="color: var(--tpma-text-muted)">Security Deposit</dt>
+            <dd class="font-medium">{{ l.depositCents / 100 | currency: 'USD' }}</dd>
           </div>
         </dl>
 
         <div class="flex flex-wrap items-center gap-3 pt-2">
-          @if (auth.hasEntitlement('payment:create')) {
+          @if (l.status === 'ACTIVE' && auth.hasEntitlement('payment:create')) {
             @if (flags.isEnabled('payments.pay_rent')) {
               <button
                 tpmaButton
@@ -65,13 +81,13 @@
             }
           }
 
-          @if (auth.hasEntitlement('maintenance:create') && flags.isEnabled('maintenance.requests')) {
+          @if (l.status === 'ACTIVE' && auth.hasEntitlement('maintenance:create') && flags.isEnabled('maintenance.requests')) {
             <button tpmaButton variant="secondary" type="button" (click)="showMaintForm.set(!showMaintForm())">
               Request Maintenance
             </button>
           }
 
-          <a tpmaButton variant="ghost" [routerLink]="['/catalog', home.org, home.id]">
+          <a tpmaButton variant="ghost" [routerLink]="['/catalog', l.property.org, l.property.id]">
             Property Details
           </a>
         </div>
@@ -99,5 +115,7 @@
         }
       </div>
     </article>
+  } @else {
+    <p class="text-sm" style="color: var(--tpma-text-muted)">You don't have a lease on file.</p>
   }
 </section>

@@ -1,6 +1,7 @@
 import { Component, inject, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { OrgThemeService, TpmaBadge, TpmaButton, TpmaImageCard } from '@tpma/ui';
+import { TPMA_API_CONFIG } from '@tpma/api-client';
 
 @Component({
   selector: 'tpma-catalog-landing',
@@ -9,9 +10,11 @@ import { OrgThemeService, TpmaBadge, TpmaButton, TpmaImageCard } from '@tpma/ui'
 })
 export class CatalogLanding implements OnInit {
   private readonly theme = inject(OrgThemeService);
+  private readonly imageBaseUrl = inject(TPMA_API_CONFIG).imageBaseUrl;
+
   protected readonly images = {
-    havenwood: 'http://localhost:3000/images/havenwood/panoramic-01.webp',
-    palmettoPearl: 'http://localhost:3000/images/palmetto-pearl/panoramic-01.webp',
+    havenwood: this.imageBaseUrl + '/havenwood/panoramic-01.webp',
+    palmettoPearl: this.imageBaseUrl + '/palmetto-pearl/panoramic-01.webp',
   };
 
   ngOnInit(): void {

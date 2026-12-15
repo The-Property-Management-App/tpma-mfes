@@ -54,6 +54,7 @@
     "@angular/material": "~22.2.0",
     "@angular/platform-browser": "~22.2.0",
     "@angular/router": "~22.2.0",
+    "@tpma/api-client": "^0.1.0",
     "@tpma/auth": "^0.5.2",
     "@tpma/flags": "^0.1.0",
     "@tpma/ui": "^0.3.0",

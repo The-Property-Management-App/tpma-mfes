@@ -32,7 +32,7 @@
   <mat-card appearance="outlined">
     <mat-card-header>
       <mat-card-title>Live API Check (reports:read)</mat-card-title>
-      <mat-card-subtitle>POST http://localhost:3000/graphql</mat-card-subtitle>
+      <mat-card-subtitle>POST {{ graphqlUrl }}</mat-card-subtitle>
     </mat-card-header>
     <mat-card-content style="padding-top: 12px;">
       @if (apiError(); as err) {

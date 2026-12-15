@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
 import { OrgThemeService } from '@tpma/ui';
+import { TPMA_API_CONFIG } from '@tpma/api-client';
 
 interface OrgMetrics {
   occupancy: string;
@@ -23,6 +24,7 @@ const DEMO_METRICS: Record<'palmetto-pearl' | 'havenwood', OrgMetrics> = {
 })
 export class Reports implements OnInit {
   private readonly http = inject(HttpClient);
+  protected readonly graphqlUrl = inject(TPMA_API_CONFIG).graphqlUrl;
   private readonly theme = inject(OrgThemeService);
 
   protected readonly activeOrg = this.theme.activeOrg;
@@ -43,9 +45,7 @@ export class Reports implements OnInit {
     this.apiStatus.set('Loading from tpma-api...');
 
     this.http
-      .post<{ data?: { reportsSummary?: string }; errors?: { message: string }[] }>(
-        'http://localhost:3000/graphql',
-        { query: '{ reportsSummary }' }
+      .post<{ data?: { reportsSummary?: string }; errors?: { message: string }[] }>(this.graphqlUrl,{ query: '{ reportsSummary }' }
       )
       .subscribe({
         next: (res) => {

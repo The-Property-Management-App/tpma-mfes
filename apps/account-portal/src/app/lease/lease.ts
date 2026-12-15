@@ -1,41 +1,59 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { CurrencyPipe, DatePipe } from '@angular/common';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '@tpma/auth';
 import { FeatureFlagsService } from '@tpma/flags';
 import { OrgThemeService, TpmaBadge, TpmaButton } from '@tpma/ui';
-import { CatalogApiService, PropertyListing } from '../catalog-api.service';
+import { LeaseApiService, LeaseRecord, LeaseStatus } from '../lease-api.service';
 
 @Component({
   selector: 'tpma-lease',
-  imports: [RouterLink, FormsModule, TpmaBadge, TpmaButton],
+  imports: [RouterLink, FormsModule, DatePipe, CurrencyPipe, TpmaBadge, TpmaButton],
   templateUrl: './lease.html',
 })
 export class Lease implements OnInit {
   protected readonly auth = inject(AuthService);
   protected readonly flags = inject(FeatureFlagsService);
   private readonly theme = inject(OrgThemeService);
-  private readonly api = inject(CatalogApiService);
+  private readonly leaseApi = inject(LeaseApiService);
 
-  protected readonly property = signal<PropertyListing | null>(null);
+  protected readonly lease = signal<LeaseRecord | null>(null);
+  protected readonly loaded = signal(false);
+  protected readonly loadFailed = signal(false);
   protected readonly paidThisMonth = signal(false);
   protected readonly showMaintForm = signal(false);
   protected readonly maintText = signal('');
   protected readonly maintSubmitted = signal<string | null>(null);
 
-  protected readonly lease = {
-    propertyId: 'hw-2',
-    org: 'havenwood',
-    term: 'Jan 1, 2026 – Dec 31, 2026',
-    monthlyRent: '$2,150.00',
-    nextDueDate: 'Jan 1, 2027',
+  protected readonly statusLabel: Record<LeaseStatus, string> = {
+    ACTIVE: 'Active Lease',
+    UPCOMING: 'Upcoming Lease',
+    ENDED: 'Ended Lease',
   };
 
-  ngOnInit(): void {
-    this.theme.setOrg(this.lease.org);
+  protected readonly nextDueDate = computed(() => {
+    const l = this.lease();
+    if (!l || l.status !== 'ACTIVE') return null;
+    const now = new Date();
+    const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
+      .toISOString()
+      .slice(0, 10);
+    return next <= l.endDate ? next : null;
+  });
 
-    this.api.getProperty(this.lease.propertyId).subscribe((item) => {
-      this.property.set(item);
+  ngOnInit(): void {
+    this.leaseApi.getMyLeases().subscribe({
+      next: (leases) => {
+        const current = leases.find((l) => l.status === 'ACTIVE') ?? leases[0] ?? null;
+        this.lease.set(current);
+        if (current) this.theme.setOrg(current.property.org);
+        this.loaded.set(true);
+      },
+      error: () => {
+        this.loadFailed.set(true);
+        this.loaded.set(true);
+      },
     });
   }
 

@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
+import { TPMA_API_CONFIG } from '@tpma/api-client';
 
 export interface PropertyListing {
   id: string;
@@ -17,8 +18,6 @@ export interface PropertyListing {
   summary: string;
 }
 
-const API_URL = 'http://localhost:3000/graphql';
-
 const PROPERTY_FIELDS = `
   id org name location type rateLabel beds baths sqft available imageUrl summary
 `;
@@ -26,10 +25,11 @@ const PROPERTY_FIELDS = `
 @Injectable({ providedIn: 'root' })
 export class CatalogApiService {
   private readonly http = inject(HttpClient);
+  private readonly graphqlUrl = inject(TPMA_API_CONFIG).graphqlUrl;
 
   getProperties(org: string): Observable<PropertyListing[]> {
     return this.http
-      .post<{ data?: { properties?: PropertyListing[] } }>(API_URL, {
+      .post<{ data?: { properties?: PropertyListing[] } }>(this.graphqlUrl, {
         query: `query ($org: String!) { properties(org: $org) { ${PROPERTY_FIELDS} } }`,
         variables: { org },
       })
@@ -38,7 +38,7 @@ export class CatalogApiService {
 
   getProperty(id: string): Observable<PropertyListing | null> {
     return this.http
-      .post<{ data?: { property?: PropertyListing | null } }>(API_URL, {
+      .post<{ data?: { property?: PropertyListing | null } }>(this.graphqlUrl, {
         query: `query ($id: ID!) { property(id: $id) { ${PROPERTY_FIELDS} } }`,
         variables: { id },
       })

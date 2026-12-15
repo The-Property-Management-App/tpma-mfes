@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
+import { TPMA_API_CONFIG } from '@tpma/api-client';
 
 export interface OpsPropertyListing {
   id: string;
@@ -16,8 +17,6 @@ export interface OpsPropertyListing {
   imageUrl: string;
 }
 
-const API_URL = 'http://localhost:3000/graphql';
-
 const PROPERTY_FIELDS = `
   id org name location type rateLabel beds baths sqft available imageUrl
 `;
@@ -25,10 +24,11 @@ const PROPERTY_FIELDS = `
 @Injectable({ providedIn: 'root' })
 export class OpsApiService {
   private readonly http = inject(HttpClient);
+  private readonly graphqlUrl = inject(TPMA_API_CONFIG).graphqlUrl;
 
   getProperties(org: string): Observable<OpsPropertyListing[]> {
     return this.http
-      .post<{ data?: { properties?: OpsPropertyListing[] } }>(API_URL, {
+      .post<{ data?: { properties?: OpsPropertyListing[] } }>(this.graphqlUrl, {
         query: `query ($org: String!) { properties(org: $org) { ${PROPERTY_FIELDS} } }`,
         variables: { org },
       })
