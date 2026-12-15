@@ -56,7 +56,7 @@
     "@angular/router": "~22.2.0",
     "@tpma/auth": "^0.5.2",
     "@tpma/flags": "^0.1.0",
-    "@tpma/ui": "^0.1.3",
+    "@tpma/ui": "^0.3.0",
     "es-module-shims": "^2.8.0",
     "rxjs": "~7.8.0"
   }

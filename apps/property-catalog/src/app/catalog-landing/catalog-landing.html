@@ -6,35 +6,37 @@
     </p>
   </div>
 
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-    <tpma-card
-      title="Havenwood"
-      subtitle="Single-family homes for long-term lease"
-    >
-      <div class="space-y-4">
-        <tpma-badge variant="primary">Single-Family Homes</tpma-badge>
-        <p class="text-sm" style="color: var(--tpma-text-muted)">
-          Move-in-ready residential homes across North Georgia with online rent pay and maintenance requests.
-        </p>
-        <a tpmaButton variant="primary" routerLink="/catalog/havenwood">
-          Browse Havenwood
-        </a>
-      </div>
-    </tpma-card>
-
-    <tpma-card
-      title="Palmetto & Pearl"
-      subtitle="Gulf Coast vacation rentals"
-    >
-      <div class="space-y-4">
-        <tpma-badge variant="accent">Vacation Rentals</tpma-badge>
-        <p class="text-sm" style="color: var(--tpma-text-muted)">
+  <div class="grid grid-cols-1 gap-6">
+    <article data-org="palmetto-pearl">
+      <tpma-image-card
+        [imageUrl]="images.palmettoPearl"
+        [title]="'Palmetto & Pearl'"
+        [subtitle]="'Gulf Coast vacation rentals'"
+      >
+        <tpma-badge variant="accent" class="self-start">Vacation Rentals</tpma-badge>
+        <p class="text-sm text-white/90">
           Beachfront villas and coastal cottages along 30A and Destin with guest stay management.
         </p>
-        <a tpmaButton variant="primary" routerLink="/catalog/palmetto-pearl">
+        <a tpmaButton variant="primary" routerLink="/catalog/palmetto-pearl" class="self-start">
           Browse Palmetto &amp; Pearl
         </a>
-      </div>
-    </tpma-card>
+      </tpma-image-card>
+    </article>
+
+    <article data-org="havenwood">
+      <tpma-image-card
+        [imageUrl]="images.havenwood"
+        [title]="'Havenwood'"
+        [subtitle]="'Single-family homes for long-term lease'"
+      >
+        <tpma-badge variant="primary" class="self-start">Single-Family Homes</tpma-badge>
+        <p class="text-sm text-white/90">
+          Move-in-ready residential homes across North Georgia with online rent pay and maintenance requests.
+        </p>
+        <a tpmaButton variant="primary" routerLink="/catalog/havenwood" class="self-start">
+          Browse Havenwood
+        </a>
+      </tpma-image-card>
+    </article>
   </div>
 </section>

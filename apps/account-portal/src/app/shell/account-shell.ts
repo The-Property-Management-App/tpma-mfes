@@ -1,13 +1,14 @@
 import { Component, inject, ViewEncapsulation, computed } from '@angular/core';
 import {RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
 import { AuthService } from "@tpma/auth";
+import {NgClass} from "@angular/common";
 
 const ENTITLEMENTS = ['reservation:read','statement:read','lease:read'];
 
 @Component({
-  selector: 'tpma-account-shell', imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  selector: 'tpma-account-shell', imports: [RouterOutlet, RouterLink, RouterLinkActive, NgClass],
   templateUrl: './account-shell.html',
-  styleUrl: './account-shell.css',
+  styleUrl: '../tailwind.css',
   encapsulation: ViewEncapsulation.None,
 })
 export class AccountShell {
