@@ -16,10 +16,11 @@ export interface PropertyListing {
   available: boolean;
   imageUrl: string;
   summary: string;
+  ratePeriod: 'MONTH' | 'NIGHT';
 }
 
 export const PROPERTY_FIELDS = `
-  id org name location type rateLabel beds baths sqft available imageUrl summary
+  id org name location type rateLabel ratePeriod beds baths sqft available imageUrl summary
 `;
 
 @Injectable({ providedIn: 'root' })
