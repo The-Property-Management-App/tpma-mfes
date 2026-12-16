@@ -2,155 +2,227 @@
   <div>
     <h1 class="text-2xl font-semibold">My Stays</h1>
     <p class="text-sm" style="color: var(--tpma-text-muted)">
-      Manage your active Palmetto &amp; Pearl reservation and review past stays.
+      Your current, upcoming, and past vacation stays.
     </p>
   </div>
 
-  <!-- Current Stay -->
-  @if (currentProperty(); as stay) {
-    <div class="space-y-3">
-      <h2 class="text-lg font-semibold">Current Stay</h2>
-      <article
-        class="overflow-hidden rounded-xl border grid grid-cols-1 md:grid-cols-3"
-        style="background: var(--tpma-surface); border-color: var(--tpma-border);"
-      >
-        <a [routerLink]="['/catalog', stay.org, stay.id]" class="block">
-          <img [src]="stay.imageUrl" [alt]="stay.name" class="w-full h-full min-h-[200px] object-cover" />
-        </a>
+  @if (!loaded()) {
+    <p class="text-sm" style="color: var(--tpma-text-muted)">Loading your stays…</p>
+  } @else if (loadFailed()) {
+    <p class="text-sm" style="color: var(--tpma-text-muted)">
+      We couldn't load your stays right now. Please try again later.
+    </p>
+  } @else if (stays().length === 0) {
+    <p class="text-sm" style="color: var(--tpma-text-muted)">You don't have any stays yet.</p>
+  } @else {
+    <!-- Current Stay -->
+    @if (current(); as s) {
+      <div class="space-y-3">
+        <h2 class="text-lg font-semibold">Current Stay</h2>
+        <article
+          class="overflow-hidden rounded-xl border grid grid-cols-1 md:grid-cols-3"
+          style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+        >
+          <a [routerLink]="['/catalog', s.property.org, s.property.id]" class="block">
+            <img [src]="s.property.imageUrl" [alt]="s.property.name" class="w-full h-full min-h-[200px] object-cover" />
+          </a>
 
-        <div class="p-5 md:col-span-2 space-y-4">
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <a [routerLink]="['/catalog', stay.org, stay.id]" class="text-lg font-semibold hover:underline">
-                {{ stay.name }}
-              </a>
-              <p class="text-sm" style="color: var(--tpma-text-muted)">
-                {{ stay.location }} &middot; Dec 11 – Dec 16, 2026
-              </p>
+          <div class="p-5 md:col-span-2 space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <a [routerLink]="['/catalog', s.property.org, s.property.id]" class="text-lg font-semibold hover:underline">
+                  {{ s.property.name }}
+                </a>
+                <p class="text-sm" style="color: var(--tpma-text-muted)">{{ s.property.location }}</p>
+              </div>
+              <tpma-badge variant="primary">{{ statusLabel[s.status] }}</tpma-badge>
             </div>
-            <tpma-badge variant="primary">Checked In</tpma-badge>
-          </div>
 
-          <div class="flex flex-wrap items-center gap-3">
-            @if (auth.hasEntitlement('payment:create')) {
-              @if (flags.isEnabled('payments.pay_stay')) {
-                <button
-                  tpmaButton
-                  variant="primary"
-                  type="button"
-                  [disabled]="balancePaid()"
-                  (click)="balancePaid.set(true)"
-                >
-                  {{ balancePaid() ? 'Balance Paid' : 'Pay Balance ($680.00)' }}
-                </button>
-              } @else {
-                <span class="text-sm" style="color: var(--tpma-text-muted)">
-                  Online stay payments are currently disabled.
-                </span>
-              }
-            }
+            <dl class="grid grid-cols-2 gap-4 text-sm">
+              <div>
+                <dt style="color: var(--tpma-text-muted)">Dates</dt>
+                <dd class="font-medium">
+                  {{ s.checkIn | date: 'mediumDate' : 'UTC' }} – {{ s.checkOut | date: 'mediumDate' : 'UTC' }}
+                </dd>
+              </div>
+              <div>
+                <dt style="color: var(--tpma-text-muted)">Nights &middot; Guests</dt>
+                <dd class="font-medium">{{ s.nights }} &middot; {{ s.guestCount }}</dd>
+              </div>
+              <div>
+                <dt style="color: var(--tpma-text-muted)">Nightly Rate</dt>
+                <dd class="font-medium">{{ s.nightlyRateCents / 100 | currency: 'USD' }}</dd>
+              </div>
+              <div>
+                <dt style="color: var(--tpma-text-muted)">Cleaning Fee</dt>
+                <dd class="font-medium">{{ s.cleaningFeeCents / 100 | currency: 'USD' }}</dd>
+              </div>
+              <div>
+                <dt style="color: var(--tpma-text-muted)">Stay Total</dt>
+                <dd class="font-medium">{{ s.totalCents / 100 | currency: 'USD' }}</dd>
+              </div>
+            </dl>
 
-            @if (auth.hasEntitlement('maintenance:create') && flags.isEnabled('maintenance.requests')) {
-              <button tpmaButton variant="secondary" type="button" (click)="showMaintForm.set(!showMaintForm())">
-                Request Maintenance
-              </button>
-            }
-
-            <a tpmaButton variant="ghost" [routerLink]="['/catalog', stay.org, stay.id]">
-              Property Details
-            </a>
-          </div>
-
-          @if (showMaintForm()) {
-            <div class="space-y-2 pt-2 border-t" style="border-color: var(--tpma-border);">
-              <textarea
-                rows="2"
-                class="w-full rounded-lg border p-2.5 text-sm"
-                style="border-color: var(--tpma-border);"
-                placeholder="Describe the issue (e.g. patio lock, AC thermostat)..."
-                [ngModel]="maintText()"
-                (ngModelChange)="maintText.set($event)"
-              ></textarea>
-              <button tpmaButton variant="primary" type="button" (click)="submitMaintenance()">
-                Submit Request
-              </button>
-            </div>
-          }
-
-          @if (maintSubmitted(); as note) {
-            <p class="text-sm" style="color: var(--tpma-primary)">
-              Maintenance request logged: "{{ note }}"
-            </p>
-          }
-        </div>
-      </article>
-    </div>
-  }
-
-  <!-- Past Stay -->
-  @if (pastProperty(); as past) {
-    <div class="space-y-3">
-      <h2 class="text-lg font-semibold">Past Stays</h2>
-      <article
-        class="overflow-hidden rounded-xl border grid grid-cols-1 md:grid-cols-3"
-        style="background: var(--tpma-surface); border-color: var(--tpma-border);"
-      >
-        <a [routerLink]="['/catalog', past.org, past.id]" class="block">
-          <img [src]="past.imageUrl" [alt]="past.name" class="w-full h-full min-h-[180px] object-cover" />
-        </a>
-
-        <div class="p-5 md:col-span-2 space-y-4">
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <a [routerLink]="['/catalog', past.org, past.id]" class="text-lg font-semibold hover:underline">
-                {{ past.name }}
-              </a>
-              <p class="text-sm" style="color: var(--tpma-text-muted)">
-                {{ past.location }} &middot; Oct 4 – Oct 8, 2026
-              </p>
-            </div>
-            <tpma-badge variant="neutral">Completed</tpma-badge>
-          </div>
-
-          @if (auth.hasEntitlement('review:create')) {
-            @if (reviewSubmitted(); as review) {
-              <p class="text-sm" style="color: var(--tpma-primary)">
-                Review submitted: {{ review }}
-              </p>
-            } @else {
-              <div class="space-y-2">
-                <div class="flex items-center gap-2 text-sm">
-                  <label for="rating" style="color: var(--tpma-text-muted)">Rating:</label>
-                  <select
-                    id="rating"
-                    class="rounded border px-2 py-1 text-sm"
-                    style="border-color: var(--tpma-border);"
-                    [ngModel]="reviewRating()"
-                    (ngModelChange)="reviewRating.set(+$event)"
+            <div class="flex flex-wrap items-center gap-3 pt-2">
+              @if (auth.hasEntitlement('payment:create')) {
+                @if (flags.isEnabled('payments.pay_stay')) {
+                  <button
+                    tpmaButton
+                    variant="primary"
+                    type="button"
+                    [disabled]="balancePaid()"
+                    (click)="balancePaid.set(true)"
                   >
-                    <option [value]="5">5 — Excellent</option>
-                    <option [value]="4">4 — Great</option>
-                    <option [value]="3">3 — Good</option>
-                    <option [value]="2">2 — Fair</option>
-                    <option [value]="1">1 — Poor</option>
-                  </select>
-                </div>
+                    {{ balancePaid() ? 'Payment Submitted' : 'Pay Stay Total' }}
+                  </button>
+                } @else {
+                  <span class="text-sm" style="color: var(--tpma-text-muted)">
+                    Online stay payments are currently disabled.
+                  </span>
+                }
+              }
+
+              @if (auth.hasEntitlement('maintenance:create') && flags.isEnabled('maintenance.requests')) {
+                <button tpmaButton variant="secondary" type="button" (click)="showMaintForm.set(!showMaintForm())">
+                  Request Maintenance
+                </button>
+              }
+
+              <a tpmaButton variant="ghost" [routerLink]="['/catalog', s.property.org, s.property.id]">
+                Property Details
+              </a>
+            </div>
+
+            @if (showMaintForm()) {
+              <div class="space-y-2 pt-2 border-t" style="border-color: var(--tpma-border);">
                 <textarea
                   rows="2"
                   class="w-full rounded-lg border p-2.5 text-sm"
                   style="border-color: var(--tpma-border);"
-                  placeholder="Share how your stay went..."
-                  [ngModel]="reviewText()"
-                  (ngModelChange)="reviewText.set($event)"
+                  placeholder="Describe the issue (e.g. patio lock, AC thermostat)..."
+                  [ngModel]="maintText()"
+                  (ngModelChange)="maintText.set($event)"
                 ></textarea>
-                <button tpmaButton variant="primary" type="button" (click)="submitReview()">
-                  Leave Review
+                <button tpmaButton variant="primary" type="button" (click)="submitMaintenance()">
+                  Submit Request
                 </button>
               </div>
             }
-          }
-        </div>
-      </article>
-    </div>
+
+            @if (maintSubmitted(); as note) {
+              <p class="text-sm" style="color: var(--tpma-primary)">
+                Maintenance request logged: "{{ note }}"
+              </p>
+            }
+          </div>
+        </article>
+      </div>
+    }
+
+    <!-- Upcoming Stays -->
+    @if (upcoming().length) {
+      <div class="space-y-3">
+        <h2 class="text-lg font-semibold">Upcoming Stays</h2>
+        @for (s of upcoming(); track s.id) {
+          <article
+            class="overflow-hidden rounded-xl border grid grid-cols-1 md:grid-cols-3"
+            style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+          >
+            <a [routerLink]="['/catalog', s.property.org, s.property.id]" class="block">
+              <img [src]="s.property.imageUrl" [alt]="s.property.name" class="w-full h-full min-h-[180px] object-cover" />
+            </a>
+            <div class="p-5 md:col-span-2 space-y-3">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <a [routerLink]="['/catalog', s.property.org, s.property.id]" class="text-lg font-semibold hover:underline">
+                    {{ s.property.name }}
+                  </a>
+                  <p class="text-sm" style="color: var(--tpma-text-muted)">
+                    {{ s.property.location }} &middot;
+                    {{ s.checkIn | date: 'mediumDate' : 'UTC' }} – {{ s.checkOut | date: 'mediumDate' : 'UTC' }}
+                  </p>
+                </div>
+                <tpma-badge variant="accent">{{ statusLabel[s.status] }}</tpma-badge>
+              </div>
+              <p class="text-sm">
+                {{ s.nights }} nights &middot; {{ s.guestCount }} guests &middot;
+                <span class="font-medium">{{ s.totalCents / 100 | currency: 'USD' }}</span> total
+              </p>
+            </div>
+          </article>
+        }
+      </div>
+    }
+
+    <!-- Past Stays -->
+    @if (past().length) {
+      <div class="space-y-3">
+        <h2 class="text-lg font-semibold">Past Stays</h2>
+        @for (s of past(); track s.id) {
+          <article
+            class="overflow-hidden rounded-xl border grid grid-cols-1 md:grid-cols-3"
+            style="background: var(--tpma-surface); border-color: var(--tpma-border);"
+          >
+            <a [routerLink]="['/catalog', s.property.org, s.property.id]" class="block">
+              <img [src]="s.property.imageUrl" [alt]="s.property.name" class="w-full h-full min-h-[180px] object-cover" />
+            </a>
+            <div class="p-5 md:col-span-2 space-y-4">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <a [routerLink]="['/catalog', s.property.org, s.property.id]" class="text-lg font-semibold hover:underline">
+                    {{ s.property.name }}
+                  </a>
+                  <p class="text-sm" style="color: var(--tpma-text-muted)">
+                    {{ s.property.location }} &middot;
+                    {{ s.checkIn | date: 'mediumDate' : 'UTC' }} – {{ s.checkOut | date: 'mediumDate' : 'UTC' }}
+                  </p>
+                </div>
+                <tpma-badge variant="neutral">{{ statusLabel[s.status] }}</tpma-badge>
+              </div>
+
+              @if (auth.hasEntitlement('review:create')) {
+                @if (reviews()[s.id]; as review) {
+                  <p class="text-sm" style="color: var(--tpma-primary)">Review submitted: {{ review }}</p>
+                } @else if (reviewingId() === s.id) {
+                  <div class="space-y-2">
+                    <div class="flex items-center gap-2 text-sm">
+                      <label [for]="'rating-' + s.id" style="color: var(--tpma-text-muted)">Rating:</label>
+                      <select
+                        [id]="'rating-' + s.id"
+                        class="rounded border px-2 py-1 text-sm"
+                        style="border-color: var(--tpma-border);"
+                        [ngModel]="reviewRating()"
+                        (ngModelChange)="reviewRating.set(+$event)"
+                      >
+                        <option [value]="5">5 — Excellent</option>
+                        <option [value]="4">4 — Great</option>
+                        <option [value]="3">3 — Good</option>
+                        <option [value]="2">2 — Fair</option>
+                        <option [value]="1">1 — Poor</option>
+                      </select>
+                    </div>
+                    <textarea
+                      rows="2"
+                      class="w-full rounded-lg border p-2.5 text-sm"
+                      style="border-color: var(--tpma-border);"
+                      placeholder="Share how your stay went..."
+                      [ngModel]="reviewText()"
+                      (ngModelChange)="reviewText.set($event)"
+                    ></textarea>
+                    <button tpmaButton variant="primary" type="button" (click)="submitReview(s.id)">
+                      Submit Review
+                    </button>
+                  </div>
+                } @else {
+                  <button tpmaButton variant="secondary" type="button" (click)="reviewingId.set(s.id)">
+                    Leave Review
+                  </button>
+                }
+              }
+            </div>
+          </article>
+        }
+      </div>
+    }
   }
 </section>
