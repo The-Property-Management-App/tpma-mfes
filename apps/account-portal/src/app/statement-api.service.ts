@@ -1,8 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
-import { TPMA_API_CONFIG } from '@tpma/api-client';
-import { PROPERTY_FIELDS, PropertyListing } from './catalog-api.service';
+import { TPMA_API_CONFIG, PROPERTY_FIELDS, PropertyListing } from '@tpma/api-client';
 
 export type StatementStatus = 'OPEN' | 'CLOSED';
 export type StatementLineKind = 'RENT' | 'STAY';
