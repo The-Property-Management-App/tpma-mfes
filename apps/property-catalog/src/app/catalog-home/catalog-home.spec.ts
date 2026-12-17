@@ -1,136 +1,346 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
-import { BehaviorSubject } from 'rxjs';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { Observable, of, Subject, throwError } from 'rxjs';
+import axe from 'axe-core';
 import { OrgThemeService } from '@tpma/ui';
+import { CatalogApiService, PropertyListing } from '../catalog-api.service';
 import { CatalogHome } from './catalog-home';
 
-describe('CatalogHome', () => {
-  let paramMap$: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
-  let theme: { setOrg: ReturnType<typeof vi.fn> };
-  let navigateByUrl: ReturnType<typeof vi.spyOn>;
+/** Runs axe's WCAG 2.x A/AA rules; color-contrast is off because jsdom has no layout. */
+async function a11yViolations(el: Element): Promise<string[]> {
+  const { violations } = await axe.run(el, {
+    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+    rules: { 'color-contrast': { enabled: false } },
+  });
+  return violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`);
+}
 
-  async function render(org: string | null) {
-    paramMap$ = new BehaviorSubject(convertToParamMap(org === null ? {} : { org }));
+@Component({ template: 'stub' })
+class Stub {}
+
+function listing(id: string, overrides: Partial<PropertyListing> = {}): PropertyListing {
+  return {
+    id,
+    org: 'havenwood',
+    name: `Home ${id}`,
+    location: 'Alpharetta, GA',
+    type: 'Single-Family',
+    rateLabel: '$2,000 / mo',
+    beds: 3,
+    baths: 2,
+    sqft: 1800,
+    available: true,
+    imageUrl: `https://img.test/${id}.webp`,
+    summary: 'A nice home.',
+    ratePeriod: 'MONTH',
+    ...overrides,
+  };
+}
+
+describe('CatalogHome', () => {
+  const havenwood = [
+    listing('h1', { name: '412 Oakridge Trail', location: 'Alpharetta, GA', beds: 4, baths: 2.5, sqft: 2200, rateLabel: '$2,450 / mo', summary: 'Fenced yard near the greenway.' }),
+    listing('h2', { name: '118 Maple Hollow Ct', location: 'Canton, GA', beds: 3, available: false, summary: 'Quiet cul-de-sac.' }),
+    listing('h3', { name: '9 Birch Lane', location: 'Woodstock, GA', beds: 2, summary: 'Walk to downtown.' }),
+  ];
+  const palmetto = [
+    listing('p1', { org: 'palmetto-pearl', name: 'Emerald Dune Villa', available: false, ratePeriod: 'NIGHT' }),
+    listing('p2', { org: 'palmetto-pearl', name: 'Gulf Breeze Cottage', ratePeriod: 'NIGHT' }),
+  ];
+
+  let api: { getProperties: ReturnType<typeof vi.fn> };
+  let theme: { setOrg: ReturnType<typeof vi.fn> };
+  let harness: RouterTestingHarness;
+
+  async function render(url: string, data: Record<string, PropertyListing[] | Observable<PropertyListing[]>> = {}) {
+    const byOrg: Record<string, PropertyListing[] | Observable<PropertyListing[]>> = {
+      havenwood,
+      'palmetto-pearl': palmetto,
+      ...data,
+    };
+    api = {
+      getProperties: vi.fn((org: string) => {
+        const d = byOrg[org] ?? [];
+        return d instanceof Observable ? d : of(d);
+      }),
+    };
     theme = { setOrg: vi.fn() };
 
-    await TestBed.configureTestingModule({
-      imports: [CatalogHome],
+    TestBed.configureTestingModule({
       providers: [
-        provideRouter([]),
-        { provide: ActivatedRoute, useValue: { paramMap: paramMap$ } },
+        provideRouter([
+          {
+            path: 'catalog',
+            children: [
+              { path: '', component: Stub },
+              { path: ':org', component: CatalogHome },
+              { path: ':org/:id', component: Stub },
+            ],
+          },
+        ]),
+        { provide: CatalogApiService, useValue: api },
         { provide: OrgThemeService, useValue: theme },
       ],
-    }).compileComponents();
+    });
 
-    navigateByUrl = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-
-    const fixture = TestBed.createComponent(CatalogHome);
-    await fixture.whenStable();
-    return fixture;
+    harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url);
+    await harness.fixture.whenStable();
+    return harness.routeNativeElement as HTMLElement;
   }
 
-  const cardTitles = (el: HTMLElement) =>
-    Array.from(el.querySelectorAll('.tpma-card-title')).map((t) => t.textContent?.trim());
+  const stable = () => harness.fixture.whenStable();
+  const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const titles = (el: HTMLElement) => Array.from(el.querySelectorAll('article h2')).map(text);
+  const buttonByText = (el: HTMLElement, label: RegExp) =>
+    Array.from(el.querySelectorAll('button')).find((b) => label.test(b.textContent ?? ''));
+  const search = (el: HTMLElement) => el.querySelector<HTMLInputElement>('input[type="search"]')!;
+  const select = (el: HTMLElement, label: string) => el.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
 
-  describe('with the havenwood org', () => {
-    it('should create', async () => {
-      const fixture = await render('havenwood');
-      expect(fixture.componentInstance).toBeTruthy();
-    });
+  async function type(input: HTMLInputElement, value: string) {
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await stable();
+  }
 
-    it('should apply the havenwood theme and not redirect', async () => {
-      await render('havenwood');
+  async function choose(sel: HTMLSelectElement, value: string) {
+    sel.value = value;
+    sel.dispatchEvent(new Event('change'));
+    await stable();
+  }
+
+  describe('loading', () => {
+    it('should apply the org theme and fetch that org’s listings', async () => {
+      await render('/catalog/havenwood');
       expect(theme.setOrg).toHaveBeenCalledWith('havenwood');
-      expect(navigateByUrl).not.toHaveBeenCalled();
+      expect(api.getProperties).toHaveBeenCalledWith('havenwood');
     });
 
+    it('should show a loading message until listings arrive', async () => {
+      const pending = new Subject<PropertyListing[]>();
+      const el = await render('/catalog/havenwood', { havenwood: pending });
+      expect(text(el)).toContain('Loading properties...');
+
+      pending.next(havenwood);
+      await stable();
+      expect(text(el)).not.toContain('Loading properties...');
+      expect(titles(el)).toHaveLength(3);
+    });
+
+    it('should stop loading and show no listings when the request fails', async () => {
+      const el = await render('/catalog/havenwood', { havenwood: throwError(() => new Error('down')) });
+      expect(text(el)).not.toContain('Loading properties...');
+      expect(text(el)).toContain('Showing 0 of 0 properties');
+    });
+  });
+
+  describe('org header', () => {
     it('should render the havenwood heading and subtitle', async () => {
-      const el: HTMLElement = (await render('havenwood')).nativeElement;
-      expect(el.querySelector('h1')?.textContent).toContain('Havenwood');
-      expect(el.textContent).toContain('Single-family homes available for lease');
+      const el = await render('/catalog/havenwood');
+      expect(text(el.querySelector('h1'))).toBe('Havenwood');
+      expect(text(el)).toContain('Single-family homes available for lease');
     });
 
-    it('should only list havenwood properties', async () => {
-      const el: HTMLElement = (await render('havenwood')).nativeElement;
-      expect(cardTitles(el)).toEqual(['412 Oakridge Trail', '118 Maple Hollow Ct']);
+    it('should render the palmetto-pearl heading and subtitle', async () => {
+      const el = await render('/catalog/palmetto-pearl');
+      expect(text(el.querySelector('h1'))).toBe('Palmetto & Pearl');
+      expect(text(el)).toContain('Gulf Coast vacation rentals');
     });
 
-    it('should show an Inquire button for single-family homes', async () => {
-      const el: HTMLElement = (await render('havenwood')).nativeElement;
-      const labels = Array.from(el.querySelectorAll('button')).map((b) => b.textContent?.trim());
-      expect(labels).toEqual(['Inquire', 'Inquire']);
-    });
-
-    it('should mark unavailable listings as Leased with a disabled button', async () => {
-      const el: HTMLElement = (await render('havenwood')).nativeElement;
-      const cards = Array.from(el.querySelectorAll('tpma-card'));
-      const leased = cards.find((c) => c.textContent?.includes('118 Maple Hollow Ct')) as HTMLElement;
-      const available = cards.find((c) => c.textContent?.includes('412 Oakridge Trail')) as HTMLElement;
-
-      expect(leased.textContent).toContain('Leased');
-      expect(leased.querySelector('button')?.disabled).toBe(true);
-      expect(available.textContent).toContain('Available');
-      expect(available.querySelector('button')?.disabled).toBe(false);
-    });
-
-    it('should render rate and bed/bath details', async () => {
-      const el: HTMLElement = (await render('havenwood')).nativeElement;
-      expect(el.textContent).toContain('$2,450 / mo');
-      expect(el.textContent).toContain('4 bd · 2.5 ba');
-    });
-
-    it('should link back to all portfolios', async () => {
-      const el: HTMLElement = (await render('havenwood')).nativeElement;
-      expect(el.querySelector('a')?.getAttribute('href')).toBe('/catalog');
+    it('should label the unavailable filter by org', async () => {
+      const lease = await render('/catalog/havenwood');
+      expect(text(select(lease, 'Availability').options[2])).toBe('Leased');
+      TestBed.resetTestingModule();
+      const stay = await render('/catalog/palmetto-pearl');
+      expect(text(select(stay, 'Availability').options[2])).toBe('Booked');
     });
   });
 
-  describe('with the palmetto-pearl org', () => {
-    it('should apply the palmetto-pearl theme', async () => {
-      await render('palmetto-pearl');
-      expect(theme.setOrg).toHaveBeenCalledWith('palmetto-pearl');
+  describe('listing cards', () => {
+    it('should render a card per listing with location, rate and size', async () => {
+      const el = await render('/catalog/havenwood');
+      expect(titles(el)).toEqual(['412 Oakridge Trail', '118 Maple Hollow Ct', '9 Birch Lane']);
+      const first = el.querySelector('article')!;
+      expect(text(first)).toContain('Alpharetta, GA');
+      expect(text(first)).toContain('$2,450 / mo');
+      expect(text(first)).toContain('4 bd · 2.5 ba · 2200 sq ft');
+      expect(first.querySelector('img')?.getAttribute('alt')).toBe('412 Oakridge Trail');
     });
 
-    it('should render the palmetto-pearl heading', async () => {
-      const el: HTMLElement = (await render('palmetto-pearl')).nativeElement;
-      expect(el.querySelector('h1')?.textContent).toContain('Palmetto & Pearl');
-      expect(el.textContent).toContain('Gulf Coast vacation rentals');
+    it('should badge havenwood homes as Available or Leased', async () => {
+      const el = await render('/catalog/havenwood');
+      expect(Array.from(el.querySelectorAll('.tpma-badge')).map(text)).toEqual(['Available', 'Leased', 'Available']);
+      expect(el.querySelectorAll('.tpma-badge')[1].getAttribute('data-variant')).toBe('neutral');
     });
 
-    it('should only list palmetto-pearl properties with Request Stay buttons', async () => {
-      const el: HTMLElement = (await render('palmetto-pearl')).nativeElement;
-      expect(cardTitles(el)).toEqual(['Emerald Dune Villa', 'Gulf Breeze Cottage']);
-      const labels = Array.from(el.querySelectorAll('button')).map((b) => b.textContent?.trim());
-      expect(labels).toEqual(['Request Stay', 'Request Stay']);
+    it('should badge unavailable palmetto-pearl rentals as Booked', async () => {
+      const el = await render('/catalog/palmetto-pearl');
+      expect(Array.from(el.querySelectorAll('.tpma-badge')).map(text)).toEqual(['Booked', 'Available']);
+    });
+
+    it('should link the image and View Details to the property page', async () => {
+      const el = await render('/catalog/havenwood');
+      const hrefs = Array.from(el.querySelector('article')!.querySelectorAll('a')).map((a) => a.getAttribute('href'));
+      expect(hrefs).toEqual(['/catalog/havenwood/h1', '/catalog/havenwood/h1']);
+    });
+
+    it('should navigate to the property when View Details is clicked', async () => {
+      const el = await render('/catalog/havenwood');
+      const details = Array.from(el.querySelectorAll<HTMLAnchorElement>('a[tpmaButton]')).find((a) => text(a) === 'View Details');
+      details?.click();
+      await stable();
+      expect(TestBed.inject(Router).url).toBe('/catalog/havenwood/h1');
     });
   });
 
-  describe('with an unknown org', () => {
-    it('should redirect to the catalog landing and not set a theme', async () => {
-      await render('not-a-real-org');
-      expect(navigateByUrl).toHaveBeenCalledWith('/catalog');
+  describe('filters', () => {
+    it('should not show Clear until a filter is active', async () => {
+      const el = await render('/catalog/havenwood');
+      expect(buttonByText(el, /^\s*Clear\s*$/)).toBeUndefined();
+      await type(search(el), 'oak');
+      expect(buttonByText(el, /^\s*Clear\s*$/)).toBeDefined();
+    });
+
+    it('should search name, location and summary case-insensitively', async () => {
+      const el = await render('/catalog/havenwood');
+      await type(search(el), 'OAKRIDGE');
+      expect(titles(el)).toEqual(['412 Oakridge Trail']);
+      await type(search(el), 'canton');
+      expect(titles(el)).toEqual(['118 Maple Hollow Ct']);
+      await type(search(el), 'downtown');
+      expect(titles(el)).toEqual(['9 Birch Lane']);
+    });
+
+    it('should ignore surrounding whitespace in the search', async () => {
+      const el = await render('/catalog/havenwood');
+      await type(search(el), '   ');
+      expect(titles(el)).toHaveLength(3);
+      expect(buttonByText(el, /^\s*Clear\s*$/)).toBeUndefined();
+    });
+
+    it('should filter by availability', async () => {
+      const el = await render('/catalog/havenwood');
+      await choose(select(el, 'Availability'), 'available');
+      expect(titles(el)).toEqual(['412 Oakridge Trail', '9 Birch Lane']);
+      await choose(select(el, 'Availability'), 'unavailable');
+      expect(titles(el)).toEqual(['118 Maple Hollow Ct']);
+    });
+
+    it('should filter by minimum bedrooms', async () => {
+      const el = await render('/catalog/havenwood');
+      await choose(select(el, 'Minimum bedrooms'), '3');
+      expect(titles(el)).toEqual(['412 Oakridge Trail', '118 Maple Hollow Ct']);
+      await choose(select(el, 'Minimum bedrooms'), '4');
+      expect(titles(el)).toEqual(['412 Oakridge Trail']);
+    });
+
+    it('should combine filters', async () => {
+      const el = await render('/catalog/havenwood');
+      await choose(select(el, 'Minimum bedrooms'), '3');
+      await choose(select(el, 'Availability'), 'available');
+      expect(titles(el)).toEqual(['412 Oakridge Trail']);
+    });
+
+    it('should show an empty state with a reset button when nothing matches', async () => {
+      const el = await render('/catalog/havenwood');
+      await type(search(el), 'no such home');
+      expect(text(el)).toContain('No properties match your current filters.');
+      expect(text(el)).toContain('Showing 0 of 0 properties');
+
+      buttonByText(el, /Reset Filters/)?.click();
+      await stable();
+      expect(titles(el)).toHaveLength(3);
+      expect(search(el).value).toBe('');
+    });
+
+    it('should reset every filter when Clear is clicked', async () => {
+      const el = await render('/catalog/havenwood');
+      await type(search(el), 'GA');
+      await choose(select(el, 'Availability'), 'available');
+      await choose(select(el, 'Minimum bedrooms'), '4');
+      expect(titles(el)).toEqual(['412 Oakridge Trail']);
+
+      buttonByText(el, /^\s*Clear\s*$/)?.click();
+      await stable();
+      expect(titles(el)).toHaveLength(3);
+      expect(search(el).value).toBe('');
+      expect(select(el, 'Availability').value).toBe('all');
+    });
+  });
+
+  describe('pagination', () => {
+    const many = Array.from({ length: 27 }, (_, i) => listing(`m${i + 1}`, { name: `Home ${i + 1}` }));
+
+    it('should show 12 listings at a time with a Show More button', async () => {
+      const el = await render('/catalog/havenwood', { havenwood: many });
+      expect(titles(el)).toHaveLength(12);
+      expect(text(el)).toContain('Showing 12 of 27 properties');
+      expect(text(buttonByText(el, /Show More/))).toBe('Show More (15 remaining)');
+    });
+
+    it('should reveal 12 more per click and hide the button at the end', async () => {
+      const el = await render('/catalog/havenwood', { havenwood: many });
+      buttonByText(el, /Show More/)?.click();
+      await stable();
+      expect(titles(el)).toHaveLength(24);
+      expect(text(buttonByText(el, /Show More/))).toBe('Show More (3 remaining)');
+
+      buttonByText(el, /Show More/)?.click();
+      await stable();
+      expect(titles(el)).toHaveLength(27);
+      expect(buttonByText(el, /Show More/)).toBeUndefined();
+    });
+
+    it('should go back to the first page when a filter changes', async () => {
+      const el = await render('/catalog/havenwood', { havenwood: many });
+      buttonByText(el, /Show More/)?.click();
+      await stable();
+      await type(search(el), 'Home');
+      expect(titles(el)).toHaveLength(12);
+    });
+  });
+
+  describe('routing', () => {
+    it('should redirect unknown orgs to the catalog landing without theming', async () => {
+      await render('/catalog/not-a-real-org');
+      expect(TestBed.inject(Router).url).toBe('/catalog');
       expect(theme.setOrg).not.toHaveBeenCalled();
+      expect(api.getProperties).not.toHaveBeenCalled();
     });
 
-    it('should render no listings', async () => {
-      const el: HTMLElement = (await render('not-a-real-org')).nativeElement;
-      expect(el.querySelectorAll('tpma-card').length).toBe(0);
+    it('should re-theme, reset filters and reload when the org changes', async () => {
+      const el = await render('/catalog/havenwood');
+      await type(search(el), 'oak');
+
+      await harness.navigateByUrl('/catalog/palmetto-pearl');
+      await stable();
+      const next = harness.routeNativeElement as HTMLElement;
+
+      expect(theme.setOrg).toHaveBeenLastCalledWith('palmetto-pearl');
+      expect(api.getProperties).toHaveBeenLastCalledWith('palmetto-pearl');
+      expect(titles(next)).toEqual(['Emerald Dune Villa', 'Gulf Breeze Cottage']);
+      expect(search(next).value).toBe('');
     });
   });
 
-  describe('with no org param', () => {
-    it('should redirect to the catalog landing', async () => {
-      await render(null);
-      expect(navigateByUrl).toHaveBeenCalledWith('/catalog');
+  describe('accessibility (axe)', () => {
+    it('should label the filter selects', async () => {
+      const el = await render('/catalog/havenwood');
+      expect(select(el, 'Availability')).not.toBeNull();
+      expect(select(el, 'Minimum bedrooms')).not.toBeNull();
     });
-  });
 
-  it('should react to route param changes', async () => {
-    const fixture = await render('havenwood');
-    paramMap$.next(convertToParamMap({ org: 'palmetto-pearl' }));
-    await fixture.whenStable();
+    it('should have no violations with listings and Show More visible', async () => {
+      const many = Array.from({ length: 13 }, (_, i) => listing(`m${i + 1}`));
+      const el = await render('/catalog/havenwood', { havenwood: many });
+      expect(await a11yViolations(el)).toEqual([]);
+    });
 
-    expect(theme.setOrg).toHaveBeenLastCalledWith('palmetto-pearl');
-    expect(cardTitles(fixture.nativeElement)).toEqual(['Emerald Dune Villa', 'Gulf Breeze Cottage']);
+    it('should have no violations in the empty state', async () => {
+      const el = await render('/catalog/havenwood', { havenwood: [] });
+      expect(await a11yViolations(el)).toEqual([]);
+    });
   });
 });

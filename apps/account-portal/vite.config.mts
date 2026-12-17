@@ -19,11 +19,14 @@ export default defineConfig(() => ({
     globals: true,
     environment: 'jsdom',
     include: ['{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
+    passWithNoTests: false,
     setupFiles: ['src/test-setup.ts'],
     reporters: ['default'],
     coverage: {
+      enabled: !!process.env["CI"],
       reportsDirectory: '../../coverage/apps/account-portal',
       provider: 'v8' as const,
+      reporter: ['text', 'lcov']
     }
   },
 }));
