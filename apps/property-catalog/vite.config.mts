@@ -16,6 +16,8 @@ export default defineConfig(() => ({
   test: {
     name: 'property-catalog',
     watch: false,
+    // jsdom + axe + Angular first render are CPU-heavy; CI shares the runner with coverage and parallel Nx tasks.
+    testTimeout: 15_000,
     globals: true,
     environment: 'jsdom',
     include: ['{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
