@@ -1,0 +1,7 @@
+/* account-portal's own Tailwind: theme + utilities only, no preflight (the host owns the reset) */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "@tpma/ui/styles/tailwind-theme.css";
+
+@source "./";

@@ -16,10 +16,14 @@ const ACCOUNT_PAGES = [
 const firstAllowedPage: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);
+  const returnUrl = auth.consumeReturnUrl();
+  if (returnUrl) {
+    return router.parseUrl(returnUrl);
+  }
   return auth.entitlementsReady().pipe(
     map((set) => {
       const hit = ACCOUNT_PAGES.find(([, e]) => set.has('*') || set.has(e));
-      return router.createUrlTree(hit ? ['/account', hit[0]] : ['/forbidden']);
+      return router.createUrlTree(hit ? ['/account', hit[0]] : ['/catalog']);
     }),
   );
 };

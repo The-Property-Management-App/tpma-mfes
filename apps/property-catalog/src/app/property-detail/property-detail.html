@@ -47,9 +47,15 @@
         </dl>
 
         <div class="flex flex-wrap items-center gap-3 pt-2">
-          <button tpmaButton variant="primary" type="button" [disabled]="!p.available">
-            {{ p.org === 'palmetto-pearl' ? 'Request Stay' : 'Inquire About Lease' }}
-          </button>
+          @if (p.ratePeriod === 'NIGHT') {
+            <a tpmaButton variant="primary" [routerLink]="['/book', p.id]">
+              Book Stay
+            </a>
+          } @else {
+            <button tpmaButton variant="primary" type="button" [disabled]="!p.available">
+              Inquire About Lease
+            </button>
+          }
 
           @if (auth.hasEntitlement('lease:read') && p.org === 'havenwood') {
             <a tpmaButton variant="secondary" routerLink="/account/lease">

@@ -1,0 +1,173 @@
+@if (loading()) {
+  <p class="text-sm" style="color: var(--tpma-text-muted)">Loading booking details...</p>
+} @else if (loadError()) {
+  <p class="text-sm text-red-600">{{ loadError() }}</p>
+} @else if (property(); as p) {
+  @if (p.ratePeriod !== 'NIGHT') {
+    <tpma-card>
+      <div class="p-6 space-y-3">
+        <h1 class="text-xl font-semibold">Short-term booking unavailable</h1>
+        <p class="text-sm" style="color: var(--tpma-text-muted)">
+          {{ p.name }} is leased monthly rather than booked by the night.
+        </p>
+        <a routerLink="/catalog" class="text-sm underline" style="color: var(--tpma-primary)">
+          Back to catalog
+        </a>
+      </div>
+    </tpma-card>
+  } @else {
+    <div class="space-y-6">
+      <a [routerLink]="['/catalog', p.org, p.id]" class="text-sm underline" style="color: var(--tpma-primary)">
+        &larr; Back to {{ p.name }}
+      </a>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <tpma-card class="lg:col-span-2">
+          <div class="p-6 space-y-6">
+            <div>
+              <h1 class="text-2xl font-semibold">Book your stay</h1>
+              <p class="text-sm mt-1" style="color: var(--tpma-text-muted)">
+                {{ p.name }} &middot; {{ p.location }}
+              </p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <label class="block text-sm space-y-1">
+                <span class="font-medium">Check-in</span>
+                <input
+                  type="date"
+                  class="w-full rounded border px-3 py-2 text-sm"
+                  style="border-color: var(--tpma-border); background: var(--tpma-surface)"
+                  [min]="today"
+                  [ngModel]="checkIn()"
+                  (ngModelChange)="checkIn.set($event)"
+                />
+              </label>
+
+              <label class="block text-sm space-y-1">
+                <span class="font-medium">Check-out</span>
+                <input
+                  type="date"
+                  class="w-full rounded border px-3 py-2 text-sm"
+                  style="border-color: var(--tpma-border); background: var(--tpma-surface)"
+                  [min]="minCheckOut()"
+                  [ngModel]="checkOut()"
+                  (ngModelChange)="checkOut.set($event)"
+                />
+              </label>
+
+              <label class="block text-sm space-y-1">
+                <span class="font-medium">Guests</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="20"
+                  class="w-full rounded border px-3 py-2 text-sm"
+                  style="border-color: var(--tpma-border); background: var(--tpma-surface)"
+                  [ngModel]="guestCount()"
+                  (ngModelChange)="guestCount.set(+$event)"
+                />
+              </label>
+            </div>
+
+            @if (hasOverlap()) {
+              <p class="text-sm text-red-600">
+                Those dates overlap an existing reservation. Pick different dates.
+              </p>
+            }
+
+            @if (bookedDates().length > 0) {
+              <div class="space-y-2">
+                <h2 class="text-sm font-medium">Already booked</h2>
+                <ul class="flex flex-wrap gap-2 text-xs">
+                  @for (r of bookedDates(); track r.checkIn + r.checkOut) {
+                    <li
+                      class="rounded px-2 py-1 border"
+                      style="border-color: var(--tpma-border); color: var(--tpma-text-muted)"
+                    >
+                      {{ r.checkIn }} &rarr; {{ r.checkOut }}
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+
+            <div
+              class="rounded border p-4 text-sm space-y-1"
+              style="border-color: var(--tpma-border); background: var(--tpma-surface-muted)"
+            >
+              <p class="font-medium">Demo deposit</p>
+              <p style="color: var(--tpma-text-muted)">
+                No real card or payment is charged in this showcase. Confirming records the stay in Postgres and unlocks your Guest portal.
+              </p>
+            </div>
+
+            @if (submitError()) {
+              <p class="text-sm text-red-600">{{ submitError() }}</p>
+            }
+
+            <div class="pt-2">
+              @if (!auth.user()) {
+                <button tpmaButton variant="primary" type="button" (click)="signInToBook()">
+                  Sign in or register to book
+                </button>
+              } @else if (isStaff()) {
+                <p class="text-sm" style="color: var(--tpma-text-muted)">
+                  Staff accounts can't book guest stays. Sign in with a customer account to book.
+                </p>
+              } @else {
+                <button
+                  tpmaButton
+                  variant="primary"
+                  type="button"
+                  [disabled]="!canSubmit()"
+                  (click)="confirmBooking()"
+                >
+                  {{ submitting() ? 'Booking...' : 'Confirm & pay demo deposit' }}
+                </button>
+              }
+            </div>
+          </div>
+        </tpma-card>
+
+        <tpma-card>
+          <div class="p-6 space-y-4">
+            <img
+              [src]="p.imageUrl"
+              [alt]="p.name"
+              class="w-full h-40 object-cover rounded"
+            />
+            <div>
+              <h2 class="font-semibold">{{ p.name }}</h2>
+              <p class="text-xs" style="color: var(--tpma-text-muted)">
+                {{ p.beds }} bd &middot; {{ p.baths }} ba &middot; {{ p.sqft }} sqft
+              </p>
+            </div>
+
+            <div class="border-t pt-4 space-y-2 text-sm" style="border-color: var(--tpma-border)">
+              <div class="flex justify-between">
+                <span>
+                  {{ p.rateCents / 100 | currency }} &times; {{ nights() }} {{ nights() === 1 ? 'night' : 'nights' }}
+                </span>
+                <span>{{ subtotalCents() / 100 | currency }}</span>
+              </div>
+              <div class="flex justify-between">
+                <span>Cleaning fee</span>
+                <span>{{ cleaningFeeCents() / 100 | currency }}</span>
+              </div>
+              <div
+                class="flex justify-between font-semibold border-t pt-2"
+                style="border-color: var(--tpma-border)"
+              >
+                <span>Total</span>
+                <span>{{ totalCents() / 100 | currency }}</span>
+              </div>
+            </div>
+          </div>
+        </tpma-card>
+      </div>
+    </div>
+  }
+} @else {
+  <p class="text-sm" style="color: var(--tpma-text-muted)">Property not found.</p>
+}
