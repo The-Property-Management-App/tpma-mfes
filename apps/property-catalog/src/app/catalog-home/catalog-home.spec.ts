@@ -325,8 +325,7 @@ describe('CatalogHome', () => {
     });
   });
 
-  // axe on jsdom is CPU-heavy; in CI it shares the runner with coverage and parallel Nx tasks.
-  describe('accessibility (axe)', { timeout: 15_000 }, () => {
+  describe('accessibility (axe)', () => {
     it('should label the filter selects', async () => {
       const el = await render('/catalog/havenwood');
       expect(select(el, 'Availability')).not.toBeNull();
