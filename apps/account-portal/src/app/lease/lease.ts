@@ -34,7 +34,7 @@ export class Lease implements OnInit {
 
   protected readonly nextDueDate = computed(() => {
     const l = this.lease();
-    if (!l || l.status !== 'ACTIVE') return null;
+    if (l?.status !== 'ACTIVE') return null;
     const now = new Date();
     const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
       .toISOString()
