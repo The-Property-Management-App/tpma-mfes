@@ -124,7 +124,7 @@ describe('Statements', () => {
       .filter((tr) => !tr.querySelector('td[colspan]') && !tr.closest('td[colspan]'))
       .map((tr) => Array.from(tr.children).map(text));
   const breakdown = (el: HTMLElement) =>
-    Array.from(el.querySelectorAll('td[colspan] tr')).map((tr) => Array.from(tr.children).map(text));
+    Array.from(el.querySelectorAll('td[colspan] tbody tr')).map((tr) => Array.from(tr.children).map(text));
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -267,6 +267,25 @@ describe('Statements', () => {
       button(el, /Hide/)?.click();
       await stable();
       expect(breakdown(el)).toEqual([]);
+    });
+
+    it('should give the breakdown table a caption and column headers', async () => {
+      const el = await render();
+      button(el, /Breakdown/)?.click();
+      await stable();
+      const nested = el.querySelector('td[colspan] table');
+      expect(text(nested?.querySelector('caption'))).toBe('Breakdown for May 2026');
+      expect(Array.from(nested?.querySelectorAll('thead th[scope="col"]') ?? []).map(text))
+        .toEqual(['Property', 'Detail', 'Gross', 'Mgmt Fee']);
+    });
+
+    it('should reflect expanded state via aria-expanded', async () => {
+      const el = await render();
+      const toggle = button(el, /Breakdown/)!;
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      toggle.click();
+      await stable();
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
     });
 
     it('should only expand one breakdown at a time', async () => {

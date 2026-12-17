@@ -118,7 +118,9 @@
                     </tpma-badge>
                   </td>
                   <td class="px-4 py-3 text-right">
-                    <button tpmaButton variant="ghost" type="button" (click)="toggleDetails(row.id)">
+                    <button tpmaButton variant="ghost" type="button"
+                            [attr.aria-expanded]="expandedId() === row.id"
+                            (click)="toggleDetails(row.id)">
                       {{ expandedId() === row.id ? 'Hide' : 'Breakdown' }}
                     </button>
                   </td>
@@ -127,6 +129,15 @@
                   <tr class="border-b" style="background: var(--tpma-surface-muted); border-color: var(--tpma-border);">
                     <td colspan="6" class="px-4 py-3">
                       <table class="w-full text-sm">
+                        <caption class="sr-only">Breakdown for {{ row.period + '-01' | date:'MMMM y':'UTC' }}</caption>
+                        <thead class="sr-only">
+                          <tr>
+                            <th scope="col">Property</th>
+                            <th scope="col">Detail</th>
+                            <th scope="col">Gross</th>
+                            <th scope="col">Mgmt Fee</th>
+                          </tr>
+                        </thead>
                         <tbody>
                           @for (line of row.lines; track line.kind + line.sourceId) {
                             <tr>

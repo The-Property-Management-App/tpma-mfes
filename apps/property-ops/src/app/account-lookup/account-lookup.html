@@ -49,6 +49,7 @@
           mat-row
           *matRowDef="let row; columns: accountColumns"
           (click)="select(row)"
+          (keydown.enter)="select(row)"
           style="cursor: pointer;"
           [style.background]="selected()?.username === row.username ? 'rgba(0,0,0,0.04)' : null"
         ></tr>

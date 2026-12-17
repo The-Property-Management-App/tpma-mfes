@@ -95,7 +95,9 @@
 
             @if (showMaintForm()) {
               <div class="space-y-2 pt-2 border-t" style="border-color: var(--tpma-border);">
+                <label [for]="'maint-text-' + s.property" class="sr-only">Maintenance Request</label>
                 <textarea
+                  id="maint-text-{{ s.property }}"
                   rows="2"
                   class="w-full rounded-lg border p-2.5 text-sm"
                   style="border-color: var(--tpma-border);"
@@ -199,9 +201,12 @@
                         <option [value]="3">3 — Good</option>
                         <option [value]="2">2 — Fair</option>
                         <option [value]="1">1 — Poor</option>
+                        <option [value]="1">1 — Poor</option>
                       </select>
                     </div>
+                    <label [for]="'review-text-' + s.property" class="sr-only">Review:</label>
                     <textarea
+                      id="review-text-{{ s.property }}"
                       rows="2"
                       class="w-full rounded-lg border p-2.5 text-sm"
                       style="border-color: var(--tpma-border);"
