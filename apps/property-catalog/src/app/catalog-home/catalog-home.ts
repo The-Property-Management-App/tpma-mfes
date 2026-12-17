@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -90,13 +90,13 @@ export class CatalogHome {
   protected readonly remainingCount = computed(() =>
     Math.max(0, this.filteredListings().length - this.visibleListings().length)
   );
-  private lastActiveOrg: string | null | undefined = undefined;
+  private readonly lastActiveOrg: string | null | undefined = undefined;
 
   constructor() {
     effect(() => {
       const o = this.org();
       if (!o) {
-        this.router.navigateByUrl('/catalog');
+        void this.router.navigateByUrl('/catalog');
         return;
       }
       this.theme.setOrg(o);

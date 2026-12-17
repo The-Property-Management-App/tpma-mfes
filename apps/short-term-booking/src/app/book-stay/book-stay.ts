@@ -63,8 +63,7 @@ export class BookStay implements OnInit {
     const start = this.checkIn();
     const end = this.checkOut();
     if (!start || !end) return 0;
-    const n = diffDays(start, end);
-    return n > 0 ? n : 0;
+    return Math.max(0, diffDays(start, end));
   });
 
   protected readonly hasOverlap = computed(() => {
@@ -113,7 +112,7 @@ export class BookStay implements OnInit {
     if (guests >= 1 && guests <= 20) this.guestCount.set(guests);
 
     if (!id) {
-      this.router.navigateByUrl('/catalog');
+      void this.router.navigateByUrl('/catalog');
       return;
     }
 
@@ -145,7 +144,8 @@ export class BookStay implements OnInit {
     if (this.checkOut()) params.set('checkOut', this.checkOut());
     params.set('guests', String(this.guestCount()));
     const query = params.toString();
-    this.auth.login(`/book/${p.id}${query ? `?${query}` : ''}`);
+    const suffix = query ? `?${query}` : '';
+    this.auth.login(`/book/${p.id}${suffix}`);
   }
 
   protected async confirmBooking(): Promise<void> {
