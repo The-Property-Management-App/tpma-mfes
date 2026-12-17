@@ -2,7 +2,7 @@ import { CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { OrgThemeService, TpmaBadge, TpmaButton } from '@tpma/ui';
-import { PropertyListing } from '../catalog-api.service';
+import { PropertyListing } from '@tpma/api-client';
 import { Organization, StatementApiService, StatementRecord } from '../statement-api.service';
 
 @Component({
