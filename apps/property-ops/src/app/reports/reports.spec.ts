@@ -1,10 +1,21 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import axe from 'axe-core';
+import { TPMA_API_CONFIG } from '@tpma/api-client';
 import { OrgThemeService } from '@tpma/ui';
 import { Reports } from './reports';
 
 const GRAPHQL_URL = 'http://localhost:3000/graphql';
+
+/** Runs axe's WCAG 2.x A/AA rules; color-contrast is off because jsdom has no layout. */
+async function a11yViolations(el: Element): Promise<string[]> {
+  const { violations } = await axe.run(el, {
+    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+    rules: { 'color-contrast': { enabled: false } },
+  });
+  return violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`);
+}
 
 describe('Reports', () => {
   let fixture: ComponentFixture<Reports>;
@@ -14,7 +25,11 @@ describe('Reports', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [Reports],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: TPMA_API_CONFIG, useValue: { graphqlUrl: GRAPHQL_URL, imageBaseUrl: 'http://localhost:3000/images' } },
+      ],
     }).compileComponents();
 
     theme = TestBed.inject(OrgThemeService);
@@ -109,6 +124,12 @@ describe('Reports', () => {
   });
 
   describe('live API check', () => {
+    it('should show the configured endpoint', async () => {
+      const el = await render();
+      http.expectOne(GRAPHQL_URL).flush({ data: { reportsSummary: 'ok' } });
+      expect(apiCard(el).querySelector('mat-card-subtitle')?.textContent?.trim()).toBe(`POST ${GRAPHQL_URL}`);
+    });
+
     it('should POST the reportsSummary query on init', async () => {
       await render();
       const req = http.expectOne(GRAPHQL_URL);
@@ -190,6 +211,22 @@ describe('Reports', () => {
       http.expectOne(GRAPHQL_URL).flush({ data: { reportsSummary: 'recovered' } });
       await settle();
       expect(apiCard(el).querySelector('mat-chip')?.textContent?.trim()).toBe('recovered');
+    });
+  });
+
+  describe('accessibility (axe)', () => {
+    it('should have no violations with metrics and a summary', async () => {
+      const el = await render('havenwood');
+      http.expectOne(GRAPHQL_URL).flush({ data: { reportsSummary: 'ok' } });
+      await settle();
+      expect(await a11yViolations(el)).toEqual([]);
+    });
+
+    it('should have no violations when the API check errors', async () => {
+      const el = await render();
+      http.expectOne(GRAPHQL_URL).flush({ errors: [{ message: 'nope' }] });
+      await settle();
+      expect(await a11yViolations(el)).toEqual([]);
     });
   });
 });

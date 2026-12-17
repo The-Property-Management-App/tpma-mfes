@@ -6,6 +6,8 @@ import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AuthService, authGuard } from '@tpma/auth';
 import { Observable, of } from 'rxjs';
+import { TPMA_API_CONFIG } from '@tpma/api-client';
+import { AccountLookup } from './account-lookup/account-lookup';
 import { appRoutes } from './app.routes';
 import { Flags } from './flags/flags';
 import { Maintenance } from './maintenance/maintenance';
@@ -17,16 +19,17 @@ import { Reports } from './reports/reports';
 class ForbiddenStub {}
 
 const cases: [url: string, path: string, component: Type<unknown>, entitlement: string, text: string][] = [
-  ['/', '', OpsHome, 'property:read', 'Operations Overview'],
+  ['/', '', OpsHome, 'property:read', 'Operations Inventory'],
   ['/maintenance', 'maintenance', Maintenance, 'maintenance:update', 'Maintenance Queue'],
   ['/reports', 'reports', Reports, 'reports:read', 'Operations Reports'],
   ['/flags', 'flags', Flags, 'flags:manage', 'Feature Flags'],
+  ['/accounts', 'accounts', AccountLookup, 'account:read', 'Account / Document Lookup'],
 ];
 
 describe('appRoutes', () => {
   describe('config', () => {
-    it('should declare exactly the ops-home, maintenance, reports and flags routes', () => {
-      expect(appRoutes.map((r) => r.path)).toEqual(['', 'maintenance', 'reports', 'flags']);
+    it('should declare exactly the ops-home, maintenance, reports, flags and accounts routes', () => {
+      expect(appRoutes.map((r) => r.path)).toEqual(['', 'maintenance', 'reports', 'flags', 'accounts']);
     });
 
     it.each(cases)('should map %s to its component', (_url, path, component) => {
@@ -64,9 +67,10 @@ describe('appRoutes', () => {
         providers: [
           provideRouter([...appRoutes, { path: 'forbidden', component: ForbiddenStub }]),
           { provide: AuthService, useValue: auth },
-          // Reports calls tpma-api on init; FeatureFlagsService (used by Flags) injects HttpClient.
+          // OpsHome and Reports call tpma-api on init; FeatureFlagsService (used by Flags) injects HttpClient.
           provideHttpClient(),
           provideHttpClientTesting(),
+          { provide: TPMA_API_CONFIG, useValue: { graphqlUrl: 'http://api.test/graphql', imageBaseUrl: 'http://api.test/images' } },
         ],
       });
     });
