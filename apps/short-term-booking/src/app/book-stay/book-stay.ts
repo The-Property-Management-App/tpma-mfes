@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '@tpma/auth';
+import { FeatureFlagsService } from '@tpma/flags';
 import { OrgThemeService, TpmaButton, TpmaCard } from '@tpma/ui';
 import { BookableProperty, BookedRange, BookingApiService } from '../booking-api.service';
 
@@ -42,6 +43,7 @@ export class BookStay implements OnInit {
   private readonly api = inject(BookingApiService);
   private readonly theme = inject(OrgThemeService);
   protected readonly auth = inject(AuthService);
+  private readonly flags = inject(FeatureFlagsService);
 
   protected readonly today = todayIso();
   protected readonly property = signal<BookableProperty | null>(null);
@@ -54,6 +56,10 @@ export class BookStay implements OnInit {
   protected readonly guestCount = signal(2);
   protected readonly submitting = signal(false);
   protected readonly submitError = signal<string | null>(null);
+
+  protected readonly bookingEnabled = computed(() =>
+    this.flags.isEnabled('bookings.short_term', true),
+  );
 
   protected readonly minCheckOut = computed(() =>
     this.checkIn() ? addDays(this.checkIn(), 1) : addDays(this.today, 1),
@@ -106,8 +112,10 @@ export class BookStay implements OnInit {
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('propertyId');
     const qp = this.route.snapshot.queryParamMap;
-    if (qp.get('checkIn')) this.checkIn.set(qp.get('checkIn')!);
-    if (qp.get('checkOut')) this.checkOut.set(qp.get('checkOut')!);
+    const checkIn = qp.get('checkIn');
+    if (checkIn) this.checkIn.set(checkIn);
+    const checkOut = qp.get('checkOut');
+    if (checkOut) this.checkOut.set(checkOut);
     const guests = Number(qp.get('guests'));
     if (guests >= 1 && guests <= 20) this.guestCount.set(guests);
 

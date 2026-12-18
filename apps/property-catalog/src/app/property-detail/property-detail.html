@@ -10,7 +10,7 @@
       <img
         [src]="p.imageUrl"
         [alt]="p.name"
-        class="w-full aspect-[16/9] max-h-[420px] object-cover"
+        class="w-full aspect-video max-h-105 object-cover"
       />
     </div>
 
@@ -48,9 +48,15 @@
 
         <div class="flex flex-wrap items-center gap-3 pt-2">
           @if (p.ratePeriod === 'NIGHT') {
-            <a tpmaButton variant="primary" [routerLink]="['/book', p.id]">
-              Book Stay
-            </a>
+            @if (bookingEnabled()) {
+              <a tpmaButton variant="primary" [routerLink]="['/book', p.id]">
+                Book Stay
+              </a>
+            } @else {
+              <p class="text-sm" style="color: var(--tpma-text-muted)">
+                Short-term bookings are currently paused.
+              </p>
+            }
           } @else {
             <button tpmaButton variant="primary" type="button" [disabled]="!p.available">
               Inquire About Lease
