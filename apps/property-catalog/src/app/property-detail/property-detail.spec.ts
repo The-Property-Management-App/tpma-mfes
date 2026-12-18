@@ -1,10 +1,11 @@
-import { Component } from '@angular/core';
+import { Component, signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import axe from 'axe-core';
 import { AuthService } from '@tpma/auth';
+import { FeatureFlagsService } from '@tpma/flags';
 import { OrgThemeService } from '@tpma/ui';
 import { CatalogApiService, PropertyListing } from '../catalog-api.service';
 import { PropertyDetail } from './property-detail';
@@ -51,17 +52,26 @@ describe('PropertyDetail', () => {
   let api: { getProperty: ReturnType<typeof vi.fn> };
   let theme: { setOrg: ReturnType<typeof vi.fn> };
   let auth: { hasEntitlement: ReturnType<typeof vi.fn> };
+  let enabledFlags: WritableSignal<Record<string, boolean>>;
+  let flags: { isEnabled: ReturnType<typeof vi.fn> };
   let harness: RouterTestingHarness;
 
   async function render(
     url: string,
-    opts: { property?: PropertyListing | null | Observable<PropertyListing | null>; entitlements?: string[] } = {},
+    opts: {
+      property?: PropertyListing | null | Observable<PropertyListing | null>;
+      entitlements?: string[];
+      flags?: Record<string, boolean>;
+    } = {},
   ) {
     const result = opts.property === undefined ? home : opts.property;
     const entitlements = new Set(opts.entitlements ?? []);
     api = { getProperty: vi.fn(() => (result instanceof Observable ? result : of(result))) };
     theme = { setOrg: vi.fn() };
     auth = { hasEntitlement: vi.fn((e: string) => entitlements.has(e)) };
+    // Signal-backed so the component's computed re-evaluates when a test flips a flag.
+    enabledFlags = signal(opts.flags ?? {});
+    flags = { isEnabled: vi.fn((key: string, fallback = false) => enabledFlags()[key] ?? fallback) };
 
     TestBed.configureTestingModule({
       providers: [
@@ -80,6 +90,7 @@ describe('PropertyDetail', () => {
         { provide: CatalogApiService, useValue: api },
         { provide: OrgThemeService, useValue: theme },
         { provide: AuthService, useValue: auth },
+        { provide: FeatureFlagsService, useValue: flags },
       ],
     });
 
@@ -221,6 +232,62 @@ describe('PropertyDetail', () => {
     });
   });
 
+  describe('bookings.short_term flag', () => {
+    const PAUSED = 'Short-term bookings are currently paused.';
+    const off = { 'bookings.short_term': false };
+
+    it('should read the flag with a fallback of true', async () => {
+      await render('/catalog/palmetto-pearl/p1', { property: villa });
+      expect(flags.isEnabled).toHaveBeenCalledWith('bookings.short_term', true);
+    });
+
+    it('should offer Book Stay when the flag has not loaded yet', async () => {
+      const el = await render('/catalog/palmetto-pearl/p1', { property: villa, flags: {} });
+      expect(links(el)).toContainEqual(['Book Stay', '/book/p1']);
+      expect(text(el)).not.toContain(PAUSED);
+    });
+
+    it('should offer Book Stay when the flag is on', async () => {
+      const el = await render('/catalog/palmetto-pearl/p1', {
+        property: villa,
+        flags: { 'bookings.short_term': true },
+      });
+      expect(links(el)).toContainEqual(['Book Stay', '/book/p1']);
+    });
+
+    it('should replace Book Stay with a paused notice when the flag is off', async () => {
+      const el = await render('/catalog/palmetto-pearl/p1', { property: villa, flags: off });
+      expect(links(el).map(([label]) => label)).not.toContain('Book Stay');
+      expect(text(el)).toContain(PAUSED);
+      expect(button(el)).toBeNull();
+    });
+
+    it('should not affect monthly homes', async () => {
+      const el = await render('/catalog/havenwood/h1', { flags: off });
+      expect(text(button(el))).toBe('Inquire About Lease');
+      expect(text(el)).not.toContain(PAUSED);
+    });
+
+    it('should still link residents to My Lease when the flag is off', async () => {
+      const el = await render('/catalog/havenwood/h1', { entitlements: ['lease:read'], flags: off });
+      expect(links(el)).toContainEqual(['Go to My Lease', '/account/lease']);
+    });
+
+    it('should update live when the flag changes', async () => {
+      const el = await render('/catalog/palmetto-pearl/p1', { property: villa });
+
+      enabledFlags.set(off);
+      await harness.fixture.whenStable();
+      expect(text(el)).toContain(PAUSED);
+      expect(links(el).map(([label]) => label)).not.toContain('Book Stay');
+
+      enabledFlags.set({ 'bookings.short_term': true });
+      await harness.fixture.whenStable();
+      expect(links(el)).toContainEqual(['Book Stay', '/book/p1']);
+      expect(text(el)).not.toContain(PAUSED);
+    });
+  });
+
   describe('accessibility (axe)', () => {
     it('should have no violations on a monthly home with every action shown', async () => {
       const el = await render('/catalog/havenwood/h1', { entitlements: ['lease:read'] });
@@ -229,6 +296,14 @@ describe('PropertyDetail', () => {
 
     it('should have no violations on a nightly rental', async () => {
       const el = await render('/catalog/palmetto-pearl/p1', { property: villa });
+      expect(await a11yViolations(el)).toEqual([]);
+    });
+
+    it('should have no violations when short-term bookings are paused', async () => {
+      const el = await render('/catalog/palmetto-pearl/p1', {
+        property: villa,
+        flags: { 'bookings.short_term': false },
+      });
       expect(await a11yViolations(el)).toEqual([]);
     });
 

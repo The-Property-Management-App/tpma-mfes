@@ -1,10 +1,11 @@
-import { Component, signal } from '@angular/core';
+import { Component, signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import axe from 'axe-core';
 import { AuthService, TpmaUser } from '@tpma/auth';
+import { FeatureFlagsService } from '@tpma/flags';
 import { OrgThemeService } from '@tpma/ui';
 import { BookableProperty, BookingApiService, BookingContext } from '../booking-api.service';
 import { BookStay } from './book-stay';
@@ -46,11 +47,17 @@ describe('BookStay', () => {
   let api: { getBookingContext: ReturnType<typeof vi.fn>; bookStay: ReturnType<typeof vi.fn> };
   let auth: { user: ReturnType<typeof signal<TpmaUser | null>>; login: ReturnType<typeof vi.fn>; refreshSession: ReturnType<typeof vi.fn> };
   let theme: { setOrg: ReturnType<typeof vi.fn> };
+  let enabledFlags: WritableSignal<Record<string, boolean>>;
+  let flags: { isEnabled: ReturnType<typeof vi.fn> };
   let harness: RouterTestingHarness;
 
   async function render(
     url: string,
-    opts: { context?: BookingContext | Observable<BookingContext>; user?: TpmaUser | null } = {},
+    opts: {
+      context?: BookingContext | Observable<BookingContext>;
+      user?: TpmaUser | null;
+      flags?: Record<string, boolean>;
+    } = {},
   ) {
     const context = opts.context ?? { property: nightly, bookedDates: [] };
     api = {
@@ -63,6 +70,9 @@ describe('BookStay', () => {
       refreshSession: vi.fn(() => of(guest)),
     };
     theme = { setOrg: vi.fn() };
+    // Signal-backed so the component's computed re-evaluates when a test flips a flag.
+    enabledFlags = signal(opts.flags ?? {});
+    flags = { isEnabled: vi.fn((key: string, fallback = false) => enabledFlags()[key] ?? fallback) };
 
     TestBed.configureTestingModule({
       providers: [
@@ -75,6 +85,7 @@ describe('BookStay', () => {
         { provide: BookingApiService, useValue: api },
         { provide: AuthService, useValue: auth },
         { provide: OrgThemeService, useValue: theme },
+        { provide: FeatureFlagsService, useValue: flags },
       ],
     });
 
@@ -155,6 +166,67 @@ describe('BookStay', () => {
       expect(text(el)).toContain('118 Maple Hollow Ct is leased monthly');
       expect(el.querySelector('a')?.getAttribute('href')).toBe('/catalog');
       expect(confirmButton(el)).toBeUndefined();
+    });
+  });
+
+  describe('bookings.short_term flag', () => {
+    const off = { 'bookings.short_term': false };
+
+    it('should read the flag with a fallback of true', async () => {
+      await render('/book/p1');
+      expect(flags.isEnabled).toHaveBeenCalledWith('bookings.short_term', true);
+    });
+
+    it('should show the booking form when the flag has not loaded yet', async () => {
+      const el = await render('/book/p1?checkIn=2026-06-10&checkOut=2026-06-13', { flags: {} });
+      expect(el.querySelector('h1')?.textContent).toContain('Book your stay');
+      expect(confirmButton(el)?.disabled).toBe(false);
+    });
+
+    it('should show the paused notice instead of the form when the flag is off', async () => {
+      const el = await render('/book/p1?checkIn=2026-06-10&checkOut=2026-06-13', { flags: off });
+      expect(el.querySelector('h1')?.textContent).toContain('Short-term bookings paused');
+      expect(text(el)).toContain('Short-term booking is currently disabled for this organization.');
+      expect(dateInputs(el)).toEqual([]);
+      expect(confirmButton(el)).toBeUndefined();
+      expect(button(el, /Sign in or register to book/)).toBeUndefined();
+    });
+
+    it('should link the paused notice back to the property', async () => {
+      const el = await render('/book/p1', { flags: off });
+      const links = Array.from(el.querySelectorAll('a')).map((a) => [text(a).trim(), a.getAttribute('href')]);
+      expect(links).toEqual([['Back to Emerald Dune Villa', '/catalog/palmetto-pearl/p1']]);
+    });
+
+    it("should still apply the property's org theme when paused", async () => {
+      await render('/book/p1', { flags: off });
+      expect(theme.setOrg).toHaveBeenCalledWith('palmetto-pearl');
+    });
+
+    it('should show the paused notice to signed-out visitors too', async () => {
+      const el = await render('/book/p1', { user: null, flags: off });
+      expect(el.querySelector('h1')?.textContent).toContain('Short-term bookings paused');
+      expect(button(el, /Sign in or register to book/)).toBeUndefined();
+    });
+
+    it('should show the monthly-lease notice rather than the paused one for monthly properties', async () => {
+      const el = await render('/book/p2', { context: { property: monthly, bookedDates: [] }, flags: off });
+      expect(el.querySelector('h1')?.textContent).toContain('Short-term booking unavailable');
+      expect(text(el)).not.toContain('Short-term bookings paused');
+    });
+
+    it('should switch to the paused notice when the flag turns off mid-booking', async () => {
+      const el = await render('/book/p1?checkIn=2026-06-10&checkOut=2026-06-13');
+      expect(confirmButton(el)?.disabled).toBe(false);
+
+      enabledFlags.set(off);
+      await stable();
+      expect(el.querySelector('h1')?.textContent).toContain('Short-term bookings paused');
+      expect(confirmButton(el)).toBeUndefined();
+
+      enabledFlags.set({ 'bookings.short_term': true });
+      await stable();
+      expect(el.querySelector('h1')?.textContent).toContain('Book your stay');
     });
   });
 
@@ -361,6 +433,11 @@ describe('BookStay', () => {
 
     it('should have no violations for a signed-out visitor', async () => {
       const el = await render('/book/p1', { user: null });
+      expect(await a11yViolations(el)).toEqual([]);
+    });
+
+    it('should have no violations on the bookings-paused notice', async () => {
+      const el = await render('/book/p1', { flags: { 'bookings.short_term': false } });
       expect(await a11yViolations(el)).toEqual([]);
     });
 

@@ -15,6 +15,18 @@
         </a>
       </div>
     </tpma-card>
+  } @else if (!bookingEnabled()) {
+    <tpma-card>
+      <div class="p-6 space-y-3">
+        <h1 class="text-xl font-semibold">Short-term bookings paused</h1>
+        <p class="text-sm" style="color: var(--tpma-text-muted)">
+          Short-term booking is currently disabled for this organization.
+        </p>
+        <a [routerLink]="['/catalog', p.org, p.id]" class="text-sm underline" style="color: var(--tpma-primary)">
+          Back to {{ p.name }}
+        </a>
+      </div>
+    </tpma-card>
   } @else {
     <div class="space-y-6">
       <a [routerLink]="['/catalog', p.org, p.id]" class="text-sm underline" style="color: var(--tpma-primary)">

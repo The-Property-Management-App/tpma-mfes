@@ -1,8 +1,9 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal, computed } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthService } from '@tpma/auth';
+import { FeatureFlagsService } from '@tpma/flags';
 import { OrgThemeService, TpmaBadge, TpmaButton, TpmaCard } from '@tpma/ui';
 import { CatalogApiService, PropertyListing } from '../catalog-api.service';
 
@@ -17,6 +18,7 @@ export class PropertyDetail {
   private readonly theme = inject(OrgThemeService);
   private readonly api = inject(CatalogApiService);
   protected readonly auth = inject(AuthService);
+  private readonly flags = inject(FeatureFlagsService);
 
   private readonly params = toSignal(
     this.route.paramMap.pipe(
@@ -30,12 +32,15 @@ export class PropertyDetail {
 
   protected readonly property = signal<PropertyListing | null>(null);
   protected readonly loading = signal(true);
+  protected readonly bookingEnabled = computed(() =>
+    this.flags.isEnabled('bookings.short_term', true)
+  );
 
   constructor() {
     effect(() => {
       const { org, id } = this.params();
       if ((org !== 'havenwood' && org !== 'palmetto-pearl') || !id) {
-        this.router.navigateByUrl('/catalog');
+        void this.router.navigateByUrl('/catalog');
         return;
       }
 
