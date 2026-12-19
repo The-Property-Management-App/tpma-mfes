@@ -1,4 +1,8 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { AuthService } from '@tpma/auth';
+import { PropertyServiceDialog } from './property-service-dialog';
 import { FormsModule } from '@angular/forms';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
@@ -29,6 +33,9 @@ type StatusFilter = 'all' | 'available' | 'unavailable';
 export class OpsHome {
   private readonly theme = inject(OrgThemeService);
   private readonly api = inject(OpsApiService);
+  private readonly auth = inject(AuthService);
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
 
   protected readonly activeOrg = computed(() => this.theme.activeOrg() ?? 'havenwood');
   protected readonly unavailableLabel = computed(() =>
@@ -54,6 +61,24 @@ export class OpsHome {
       unavailable: all.length - available,
     };
   });
+
+  protected openProperty(property: OpsPropertyListing): void {
+    const ref = this.dialog.open(PropertyServiceDialog, {
+      data: {
+        property,
+        canManage: this.auth.hasEntitlement('maintenance:manage'),
+      },
+      maxWidth: '600px',
+    });
+    ref.afterClosed().subscribe((createdCount) => {
+      if (createdCount) {
+        const label = createdCount === 1 ? 'service task' : 'service tasks';
+        this.snackBar.open(`Assigned ${createdCount} ${label} for ${property.name}.`, 'OK', {
+          duration: 4000,
+        });
+      }
+    });
+  }
 
   protected readonly filtered = computed(() => {
     const q = this.searchQuery().trim().toLowerCase();

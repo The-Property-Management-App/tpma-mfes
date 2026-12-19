@@ -1,0 +1,96 @@
+<h2 mat-dialog-title>{{ data.property.name }}</h2>
+
+<mat-dialog-content style="display: grid; gap: 16px; min-width: 480px;">
+  <div style="display: flex; align-items: center; gap: 12px;">
+    <img
+      [src]="data.property.imageUrl"
+      [alt]="data.property.name"
+      style="width: 84px; height: 56px; object-fit: cover; border-radius: 6px;"
+    />
+    <div>
+      <div style="font-size: 14px; opacity: 0.8;">{{ data.property.location }}</div>
+      <div style="font-size: 13px; opacity: 0.7;">
+        {{ data.property.beds }} bd &middot; {{ data.property.baths }} ba &middot;
+        {{ data.property.sqft }} sq ft &middot; {{ data.property.rateLabel }}
+      </div>
+    </div>
+  </div>
+
+  @if (error()) {
+    <p style="color: var(--mat-sys-error); margin: 0;">{{ error() }}</p>
+  }
+
+  @if (data.canManage) {
+    <div style="display: grid; gap: 12px; border-top: 1px solid rgba(0, 0, 0, 0.12); padding-top: 12px;">
+      <mat-chip-listbox
+        aria-label="Service type"
+        [value]="activeType()"
+        (change)="selectType($event.value)"
+      >
+        <mat-chip-option value="MAINTENANCE">Maintenance</mat-chip-option>
+        <mat-chip-option value="CLEANING">Cleaning</mat-chip-option>
+      </mat-chip-listbox>
+
+      <mat-form-field appearance="outline">
+        <mat-label>
+          {{ activeType() === 'MAINTENANCE' ? 'Maintenance task' : 'Cleaning task' }}
+        </mat-label>
+        <input
+          matInput
+          id="modal-service-title"
+          aria-label="Service task title"
+          [ngModel]="title()"
+          (ngModelChange)="title.set($event)"
+          [placeholder]="
+            activeType() === 'MAINTENANCE' ? 'e.g. Inspect HVAC filter' : 'e.g. Turnover cleaning'
+          "
+        />
+      </mat-form-field>
+
+      <div style="display: grid; gap: 8px; grid-template-columns: 1fr 1fr;">
+        <mat-form-field appearance="outline">
+          <mat-label>Priority</mat-label>
+          <mat-select [ngModel]="priority()" (ngModelChange)="priority.set($event)">
+            <mat-option value="NORMAL">Normal</mat-option>
+            <mat-option value="HIGH">High</mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Assign to</mat-label>
+          <mat-select [ngModel]="assignee()" (ngModelChange)="assignee.set($event)">
+            <mat-option value="">Unassigned</mat-option>
+            @for (emp of employees(); track emp.sub) {
+              <mat-option [value]="emp.sub">{{ emp.name }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </div>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Notes (optional)</mat-label>
+        <input
+          matInput
+          id="modal-service-notes"
+          aria-label="Service task notes"
+          [ngModel]="notes()"
+          (ngModelChange)="notes.set($event)"
+        />
+      </mat-form-field>
+    </div>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" mat-dialog-close>Close</button>
+  @if (data.canManage) {
+    <button
+      mat-flat-button
+      type="button"
+      [disabled]="!canSubmit()"
+      (click)="submit()"
+    >
+      Assign {{ activeType() === 'MAINTENANCE' ? 'Maintenance' : 'Cleaning' }}
+    </button>
+  }
+</mat-dialog-actions>
