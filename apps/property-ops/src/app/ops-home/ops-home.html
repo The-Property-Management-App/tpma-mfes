@@ -29,6 +29,8 @@
         <mat-label>Search properties</mat-label>
         <input
           matInput
+          id="property-search"
+          aria-label="Search properties"
           placeholder="Name, city, or ID..."
           [ngModel]="searchQuery()"
           (ngModelChange)="onSearchChange($event)"
@@ -89,7 +91,14 @@
         </ng-container>
 
         <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+        <tr
+          mat-row
+          *matRowDef="let row; columns: displayedColumns"
+          tabindex="0"
+          style="cursor: pointer;"
+          (click)="openProperty(row)"
+          (keydown.enter)="openProperty(row)"
+        ></tr>
       </table>
 
       <mat-paginator

@@ -4,11 +4,16 @@ import { HarnessLoader } from '@angular/cdk/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatInputHarness } from '@angular/material/input/testing';
 import { MatPaginatorHarness } from '@angular/material/paginator/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import axe from 'axe-core';
+import { AuthService } from '@tpma/auth';
 import { OrgThemeService } from '@tpma/ui';
-import { OpsApiService, OpsPropertyListing } from '../ops-api.service';
+import { OpsApiService, OpsPropertyListing, OrgEmployee, ServiceTask } from '../ops-api.service';
 import { OpsHome } from './ops-home';
+import { PropertyServiceDialog } from './property-service-dialog';
 
 /** Runs axe's WCAG 2.x A/AA rules; color-contrast is off because jsdom has no layout. */
 async function a11yViolations(el: Element): Promise<string[]> {
@@ -50,12 +55,19 @@ describe('OpsHome', () => {
   let fixture: ComponentFixture<OpsHome>;
   let loader: HarnessLoader;
   let activeOrg: WritableSignal<string | null>;
-  let api: { getProperties: ReturnType<typeof vi.fn> };
+  let entitlements: Set<string>;
+  let api: {
+    getProperties: ReturnType<typeof vi.fn>;
+    getOrgEmployees: ReturnType<typeof vi.fn>;
+    createServiceTask: ReturnType<typeof vi.fn>;
+  };
 
   async function render(
     org: string | null = 'havenwood',
     data: Record<string, OpsPropertyListing[] | Observable<OpsPropertyListing[]>> = {},
+    granted: string[] = ['maintenance:read', 'maintenance:manage'],
   ) {
+    entitlements = new Set(granted);
     const byOrg: Record<string, OpsPropertyListing[] | Observable<OpsPropertyListing[]>> = {
       havenwood,
       'palmetto-pearl': palmetto,
@@ -67,6 +79,8 @@ describe('OpsHome', () => {
         const d = byOrg[o] ?? [];
         return d instanceof Observable ? d : of(d);
       }),
+      getOrgEmployees: vi.fn(() => of<OrgEmployee[]>([{ sub: 'e1', name: 'Al', email: 'al@x.test' }])),
+      createServiceTask: vi.fn(() => of({ id: 'new' } as ServiceTask)),
     };
 
     TestBed.configureTestingModule({
@@ -74,6 +88,9 @@ describe('OpsHome', () => {
       providers: [
         { provide: OpsApiService, useValue: api },
         { provide: OrgThemeService, useValue: { activeOrg, setOrg: vi.fn() } },
+        { provide: AuthService, useValue: { hasEntitlement: (e: string) => entitlements.has(e) } },
+        // Close the real dialog synchronously instead of waiting on its exit animation.
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
       ],
     });
 
@@ -298,6 +315,135 @@ describe('OpsHome', () => {
       await (await paginator()).goToNextPage();
       await choose(statusSelect(el), 'Available');
       expect(names(el)[0]).toBe('Home 1');
+    });
+  });
+
+  describe('property service dialog', () => {
+    const rowEl = (el: HTMLElement, i = 0) => el.querySelectorAll<HTMLElement>('tr[mat-row]')[i];
+    const overlay = () => document.querySelector('.cdk-overlay-container');
+    const dialogEl = () => overlay()?.querySelector('tpma-property-service-dialog') ?? null;
+    /** Stubs MatDialog.open so the test controls what afterClosed emits. */
+    function stubDialog(result?: unknown) {
+      const closed = new Subject<unknown>();
+      const open = vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({ afterClosed: () => closed } as never);
+      const snack = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
+      return {
+        open,
+        snack,
+        close: async (value = result) => {
+          closed.next(value);
+          closed.complete();
+          await stable();
+        },
+      };
+    }
+
+    it('makes every row focusable', async () => {
+      const el = await render();
+      expect(Array.from(el.querySelectorAll('tr[mat-row]')).map((r) => r.getAttribute('tabindex'))).toEqual(['0', '0', '0']);
+    });
+
+    it('opens the dialog for the clicked property with canManage from maintenance:manage', async () => {
+      const el = await render();
+      const { open } = stubDialog();
+      rowEl(el, 2).click();
+      expect(open).toHaveBeenCalledExactlyOnceWith(PropertyServiceDialog, {
+        data: { property: havenwood[2], canManage: true },
+        maxWidth: '600px',
+      });
+    });
+
+    it('passes canManage false without maintenance:manage', async () => {
+      const el = await render('havenwood', {}, ['maintenance:read']);
+      const { open } = stubDialog();
+      rowEl(el).click();
+      expect(open.mock.calls[0][1]).toEqual({ data: { property: havenwood[0], canManage: false }, maxWidth: '600px' });
+    });
+
+    it('opens the dialog when Enter is pressed on a row', async () => {
+      const el = await render();
+      const { open } = stubDialog();
+      rowEl(el, 1).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      expect(open).toHaveBeenCalledOnce();
+      expect((open.mock.calls[0][1] as { data: { property: OpsPropertyListing } }).data.property).toBe(havenwood[1]);
+    });
+
+    it('opens the dialog for the row on the current page', async () => {
+      const many = Array.from({ length: 12 }, (_, i) => listing(`hw-${i + 1}`, { name: `Home ${i + 1}` }));
+      const el = await render('havenwood', { havenwood: many });
+      await (await paginator()).goToNextPage();
+      await stable();
+      const { open } = stubDialog();
+      rowEl(el, 1).click();
+      expect((open.mock.calls[0][1] as { data: { property: OpsPropertyListing } }).data.property.name).toBe('Home 12');
+    });
+
+    it.each([
+      [1, 'Assigned 1 service task for 9 Birch Lane.'],
+      [3, 'Assigned 3 service tasks for 9 Birch Lane.'],
+    ])('shows a snackbar when the dialog closes with %s created', async (count, message) => {
+      const el = await render();
+      const dialog = stubDialog();
+      rowEl(el, 2).click();
+      await dialog.close(count);
+      expect(dialog.snack).toHaveBeenCalledExactlyOnceWith(message, 'OK', { duration: 4000 });
+    });
+
+    it.each([undefined, 0, ''])('shows no snackbar when the dialog closes with %j', async (result) => {
+      const el = await render();
+      const dialog = stubDialog();
+      rowEl(el).click();
+      await dialog.close(result);
+      expect(dialog.snack).not.toHaveBeenCalled();
+    });
+
+    describe('with the real dialog', () => {
+      it('shows the property in a dialog and assigns a task end to end', async () => {
+        const el = await render();
+        rowEl(el).click();
+        await stable();
+
+        expect(text(dialogEl()?.querySelector('h2'))).toBe('412 Oakridge Trail');
+        expect(api.getOrgEmployees).toHaveBeenCalledWith('havenwood');
+
+        const input = dialogEl()!.querySelector<HTMLInputElement>('#modal-service-title')!;
+        input.value = 'Fix gate';
+        input.dispatchEvent(new Event('input'));
+        await stable();
+        Array.from(dialogEl()!.querySelectorAll<HTMLButtonElement>('button'))
+          .find((b) => text(b) === 'Assign Maintenance')!
+          .click();
+        await stable();
+
+        expect(api.createServiceTask).toHaveBeenCalledWith(expect.objectContaining({ propertyId: 'hw-1', title: 'Fix gate' }));
+        expect(dialogEl()).toBeNull();
+        expect(text(overlay()?.querySelector('mat-snack-bar-container'))).toContain(
+          'Assigned 1 service task for 412 Oakridge Trail.',
+        );
+      });
+
+      it('shows a read-only dialog and no snackbar on Close for a user without maintenance:manage', async () => {
+        const el = await render('havenwood', {}, ['maintenance:read']);
+        rowEl(el).click();
+        await stable();
+
+        expect(Array.from(dialogEl()!.querySelectorAll('button')).map(text)).toEqual(['Close']);
+        expect(api.getOrgEmployees).not.toHaveBeenCalled();
+
+        (dialogEl()!.querySelector('button') as HTMLButtonElement).click();
+        await stable();
+        expect(dialogEl()).toBeNull();
+        expect(overlay()?.querySelector('mat-snack-bar-container')).toBeNull();
+      });
+
+      it('labels the open dialog with the property name and has no axe violations', async () => {
+        const el = await render();
+        rowEl(el).click();
+        await stable();
+        const container = overlay()!.querySelector('[role="dialog"]')!;
+        expect(text(document.getElementById(container.getAttribute('aria-labelledby')!))).toBe('412 Oakridge Trail');
+        expect(await a11yViolations(overlay()!)).toEqual([]);
+      });
     });
   });
 
