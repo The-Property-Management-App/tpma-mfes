@@ -3,6 +3,44 @@ import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { TPMA_API_CONFIG } from '@tpma/api-client';
 
+export type ServiceTaskType = 'MAINTENANCE' | 'CLEANING';
+export type ServiceTaskStatus = 'OPEN' | 'IN_PROGRESS' | 'COMPLETED';
+export type ServiceTaskPriority = 'NORMAL' | 'HIGH';
+export interface OrgEmployee {
+  sub: string;
+  name: string;
+  email: string;
+}
+export interface ServiceTask {
+  id: string;
+  org: string;
+  propertyId: string;
+  propertyName: string;
+  type: ServiceTaskType;
+  title: string;
+  notes: string | null;
+  priority: ServiceTaskPriority;
+  status: ServiceTaskStatus;
+  assignedTo: string | null;
+  assignedToName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface CreateServiceTaskInput {
+  propertyId: string;
+  type: ServiceTaskType;
+  title: string;
+  notes?: string | null;
+  priority?: ServiceTaskPriority;
+  assignedTo?: string | null;
+}
+export interface UpdateServiceTaskInput {
+  id: string;
+  status?: ServiceTaskStatus;
+  notes?: string | null;
+  assignedTo?: string | null;
+}
+
 export interface OpsPropertyListing {
   id: string;
   org: 'palmetto-pearl' | 'havenwood';
@@ -55,6 +93,10 @@ interface GqlResponse<T> {
 
 const PROPERTY_FIELDS = `
   id org name location type rateLabel beds baths sqft available imageUrl
+`;
+const SERVICE_TASK_FIELDS = `
+  id org propertyId propertyName type title notes priority status
+  assignedTo assignedToName createdAt updatedAt
 `;
 
 @Injectable({ providedIn: 'root' })
@@ -118,5 +160,92 @@ export class OpsApiService {
         variables: { org, userSub },
       })
       .pipe(map((res) => this.unwrap(res)?.deleteCustomerAccount ?? false));
+  }
+
+  getOrgServiceTasks(org: string): Observable<ServiceTask[]> {
+    return this.http
+      .post<{ data?: { orgServiceTasks?: ServiceTask[] }; errors?: { message: string }[] }>(
+        this.graphqlUrl,
+        {
+          query: `query ($org: String!) { orgServiceTasks(org: $org) { ${SERVICE_TASK_FIELDS} } }`,
+          variables: { org },
+        },
+      )
+      .pipe(
+        map((res) => {
+          if (res.errors?.length) throw new Error(res.errors[0].message);
+          return res.data?.orgServiceTasks ?? [];
+        }),
+      );
+  }
+
+  getMyServiceTasks(org?: string): Observable<ServiceTask[]> {
+    return this.http
+      .post<{ data?: { myServiceTasks?: ServiceTask[] }; errors?: { message: string }[] }>(
+        this.graphqlUrl,
+        {
+          query: `query ($org: String) { myServiceTasks(org: $org) { ${SERVICE_TASK_FIELDS} } }`,
+          variables: { org: org ?? null },
+        },
+      )
+      .pipe(
+        map((res) => {
+          if (res.errors?.length) throw new Error(res.errors[0].message);
+          return res.data?.myServiceTasks ?? [];
+        }),
+      );
+  }
+
+  getOrgEmployees(org: string): Observable<OrgEmployee[]> {
+    return this.http
+      .post<{ data?: { orgEmployees?: OrgEmployee[] }; errors?: { message: string }[] }>(
+        this.graphqlUrl,
+        {
+          query: `query ($org: String!) { orgEmployees(org: $org) { sub name email } }`,
+          variables: { org },
+        },
+      )
+      .pipe(
+        map((res) => {
+          if (res.errors?.length) throw new Error(res.errors[0].message);
+          return res.data?.orgEmployees ?? [];
+        }),
+      );
+  }
+
+  createServiceTask(input: CreateServiceTaskInput): Observable<ServiceTask> {
+    return this.http
+      .post<{ data?: { createServiceTask?: ServiceTask }; errors?: { message: string }[] }>(
+        this.graphqlUrl,
+        {
+          query: `mutation ($input: CreateServiceTaskInput!) { createServiceTask(input: $input) { ${SERVICE_TASK_FIELDS} } }`,
+          variables: { input },
+        },
+      )
+      .pipe(
+        map((res) => {
+          if (res.errors?.length) throw new Error(res.errors[0].message);
+          if (!res.data?.createServiceTask) throw new Error('Failed to create service task.');
+          return res.data.createServiceTask;
+        }),
+      );
+  }
+
+  updateServiceTask(input: UpdateServiceTaskInput): Observable<ServiceTask> {
+    return this.http
+      .post<{ data?: { updateServiceTask?: ServiceTask }; errors?: { message: string }[] }>(
+        this.graphqlUrl,
+        {
+          query: `mutation ($input: UpdateServiceTaskInput!) { updateServiceTask(input: $input) { ${SERVICE_TASK_FIELDS} } }`,
+          variables: { input },
+        },
+      )
+      .pipe(
+        map((res) => {
+          if (res.errors?.length) throw new Error(res.errors[0].message);
+          if (!res.data?.updateServiceTask) throw new Error('Failed to update service task.');
+          return res.data.updateServiceTask;
+        }),
+      );
   }
 }

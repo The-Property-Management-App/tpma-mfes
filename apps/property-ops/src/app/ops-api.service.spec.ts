@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { firstValueFrom } from 'rxjs';
 import { TPMA_API_CONFIG } from '@tpma/api-client';
-import { OpsApiService, OpsCustomerAccount, OpsPropertyListing } from './ops-api.service';
+import { OpsApiService, OpsCustomerAccount, OpsPropertyListing, ServiceTask } from './ops-api.service';
 
 describe('OpsApiService', () => {
   const GRAPHQL_URL = 'http://api.test/graphql';
@@ -156,6 +156,137 @@ describe('OpsApiService', () => {
       const result = firstValueFrom(service.deleteCustomerAccount('havenwood', 'c1'));
       http.expectOne(GRAPHQL_URL).flush({ errors: [{ message: 'You cannot delete your own account.' }] });
       await expect(result).rejects.toThrow('You cannot delete your own account.');
+    });
+  });
+
+  describe('service tasks', () => {
+    const TASK_FIELDS = [
+      'id', 'org', 'propertyId', 'propertyName', 'type', 'title', 'notes', 'priority', 'status',
+      'assignedTo', 'assignedToName', 'createdAt', 'updatedAt',
+    ];
+    const task = { id: 't1', title: 'Fix sink' } as ServiceTask;
+    const expectTaskFields = (query: string) => {
+      for (const f of TASK_FIELDS) expect(query).toMatch(new RegExp(`\\b${f}\\b`));
+    };
+
+    describe('getOrgServiceTasks', () => {
+      it('should POST an orgServiceTasks query for the org with every task field', async () => {
+        const result = firstValueFrom(service.getOrgServiceTasks('havenwood'));
+        const req = http.expectOne(GRAPHQL_URL);
+        expect(req.request.method).toBe('POST');
+        expect(req.request.body.query).toContain('query ($org: String!) { orgServiceTasks(org: $org)');
+        expectTaskFields(req.request.body.query);
+        expect(req.request.body.variables).toEqual({ org: 'havenwood' });
+        req.flush({ data: { orgServiceTasks: [task] } });
+        expect(await result).toEqual([task]);
+      });
+
+      it('should return [] when data is missing', async () => {
+        const result = firstValueFrom(service.getOrgServiceTasks('havenwood'));
+        http.expectOne(GRAPHQL_URL).flush({});
+        expect(await result).toEqual([]);
+      });
+
+      it('should error with the first GraphQL error message', async () => {
+        const result = firstValueFrom(service.getOrgServiceTasks('havenwood'));
+        http.expectOne(GRAPHQL_URL).flush({ errors: [{ message: 'Forbidden resource' }, { message: 'x' }] });
+        await expect(result).rejects.toThrow('Forbidden resource');
+      });
+    });
+
+    describe('getMyServiceTasks', () => {
+      it('should POST a myServiceTasks query with an optional org', async () => {
+        const result = firstValueFrom(service.getMyServiceTasks('havenwood'));
+        const req = http.expectOne(GRAPHQL_URL);
+        expect(req.request.body.query).toContain('query ($org: String) { myServiceTasks(org: $org)');
+        expectTaskFields(req.request.body.query);
+        expect(req.request.body.variables).toEqual({ org: 'havenwood' });
+        req.flush({ data: { myServiceTasks: [task] } });
+        expect(await result).toEqual([task]);
+      });
+
+      it('should send org: null when no org is given', () => {
+        service.getMyServiceTasks().subscribe();
+        const req = http.expectOne(GRAPHQL_URL);
+        expect(req.request.body.variables).toEqual({ org: null });
+        req.flush({});
+      });
+
+      it('should return [] when data is missing and error on GraphQL errors', async () => {
+        const empty = firstValueFrom(service.getMyServiceTasks());
+        http.expectOne(GRAPHQL_URL).flush({ data: {} });
+        expect(await empty).toEqual([]);
+
+        const failed = firstValueFrom(service.getMyServiceTasks());
+        http.expectOne(GRAPHQL_URL).flush({ errors: [{ message: 'nope' }] });
+        await expect(failed).rejects.toThrow('nope');
+      });
+    });
+
+    describe('getOrgEmployees', () => {
+      it('should POST an orgEmployees query for sub, name and email', async () => {
+        const employee = { sub: 'e1', name: 'Al', email: 'al@x.test' };
+        const result = firstValueFrom(service.getOrgEmployees('havenwood'));
+        const req = http.expectOne(GRAPHQL_URL);
+        expect(req.request.body).toEqual({
+          query: 'query ($org: String!) { orgEmployees(org: $org) { sub name email } }',
+          variables: { org: 'havenwood' },
+        });
+        req.flush({ data: { orgEmployees: [employee] } });
+        expect(await result).toEqual([employee]);
+      });
+
+      it('should return [] when data is missing and error on GraphQL errors', async () => {
+        const empty = firstValueFrom(service.getOrgEmployees('havenwood'));
+        http.expectOne(GRAPHQL_URL).flush({});
+        expect(await empty).toEqual([]);
+
+        const failed = firstValueFrom(service.getOrgEmployees('havenwood'));
+        http.expectOne(GRAPHQL_URL).flush({ errors: [{ message: 'keycloak down' }] });
+        await expect(failed).rejects.toThrow('keycloak down');
+      });
+    });
+
+    describe.each([
+      [
+        'createServiceTask',
+        'CreateServiceTaskInput!',
+        { propertyId: 'hw-1', type: 'CLEANING', title: 'Clean', assignedTo: null, notes: null, priority: 'HIGH' },
+        'Failed to create service task.',
+      ],
+      ['updateServiceTask', 'UpdateServiceTaskInput!', { id: 't1', status: 'COMPLETED' }, 'Failed to update service task.'],
+    ] as const)('%s', (method, inputType, input, missingMessage) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const call = () => (service[method] as (i: any) => ReturnType<OpsApiService['createServiceTask']>)(input);
+
+      it('should POST the mutation with the input and return the task', async () => {
+        const result = firstValueFrom(call());
+        const req = http.expectOne(GRAPHQL_URL);
+        expect(req.request.method).toBe('POST');
+        expect(req.request.body.query).toContain(`mutation ($input: ${inputType}) { ${method}(input: $input)`);
+        expectTaskFields(req.request.body.query);
+        expect(req.request.body.variables).toEqual({ input });
+        req.flush({ data: { [method]: task } });
+        expect(await result).toEqual(task);
+      });
+
+      it('should error when the task is missing from the response', async () => {
+        const result = firstValueFrom(call());
+        http.expectOne(GRAPHQL_URL).flush({ data: {} });
+        await expect(result).rejects.toThrow(missingMessage);
+      });
+
+      it('should prefer the GraphQL error message', async () => {
+        const result = firstValueFrom(call());
+        http.expectOne(GRAPHQL_URL).flush({ errors: [{ message: 'Title is required.' }] });
+        await expect(result).rejects.toThrow('Title is required.');
+      });
+
+      it('should surface HTTP failures', async () => {
+        const result = firstValueFrom(call());
+        http.expectOne(GRAPHQL_URL).flush('down', { status: 503, statusText: 'Unavailable' });
+        await expect(result).rejects.toMatchObject({ status: 503 });
+      });
     });
   });
 });

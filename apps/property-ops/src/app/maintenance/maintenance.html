@@ -1,28 +1,242 @@
 <section style="display: grid; gap: 16px;">
   <div>
-    <h1 style="margin: 0; font-size: 24px;">Maintenance Queue</h1>
+    <h1 style="margin: 0; font-size: 24px;">
+      {{ canManage() ? 'Service Assignments' : 'My Service Assignments' }}
+    </h1>
     <p style="margin: 4px 0 0; opacity: 0.7;">
-      Active org: {{ activeOrg() ?? 'All' }}
+      Active org: {{ activeOrg() ?? 'Select an org' }}
     </p>
   </div>
 
-  <div style="display: grid; gap: 12px;">
-    @for (ticket of visibleTickets(); track ticket.id) {
-      <mat-card appearance="outlined">
-        <mat-card-header>
-          <mat-card-title>{{ ticket.issue }}</mat-card-title>
-          <mat-card-subtitle>{{ ticket.property }}</mat-card-subtitle>
-        </mat-card-header>
-        <mat-card-content style="display: flex; align-items: center; gap: 8px; padding-top: 12px;">
-          <mat-chip>{{ ticket.priority }}</mat-chip>
-          <mat-chip>{{ ticket.status }}</mat-chip>
-        </mat-card-content>
-        <mat-card-actions>
-          <button mat-stroked-button type="button" (click)="toggleStatus(ticket.id)">
-            {{ ticket.status === 'Open' ? 'Mark Resolved' : 'Reopen' }}
-          </button>
-        </mat-card-actions>
-      </mat-card>
+  @if (error()) {
+    <mat-card appearance="outlined" style="border-color: var(--mat-sys-error);">
+      <mat-card-content>{{ error() }}</mat-card-content>
+    </mat-card>
+  }
+
+  @if (canManage()) {
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>New Assignment</mat-card-title>
+      </mat-card-header>
+      <mat-card-content style="display: grid; gap: 12px; padding-top: 12px;">
+        <div style="display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">
+          <mat-form-field appearance="outline">
+            <mat-label>Property</mat-label>
+            <mat-select [ngModel]="newPropertyId()" (ngModelChange)="newPropertyId.set($event)">
+              @for (prop of properties(); track prop.id) {
+                <mat-option [value]="prop.id">{{ prop.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Type</mat-label>
+            <mat-select [ngModel]="newType()" (ngModelChange)="newType.set($event)">
+              <mat-option value="MAINTENANCE">Maintenance</mat-option>
+              <mat-option value="CLEANING">Cleaning</mat-option>
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Priority</mat-label>
+            <mat-select [ngModel]="newPriority()" (ngModelChange)="newPriority.set($event)">
+              <mat-option value="NORMAL">Normal</mat-option>
+              <mat-option value="HIGH">High</mat-option>
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Assign to</mat-label>
+            <mat-select [ngModel]="newAssignedTo()" (ngModelChange)="newAssignedTo.set($event)">
+              <mat-option value="">Unassigned</mat-option>
+              @for (emp of employees(); track emp.sub) {
+                <mat-option [value]="emp.sub">{{ emp.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
+
+        <div style="display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
+          <mat-form-field appearance="outline">
+            <mat-label>Task title</mat-label>
+            <input
+              matInput
+              id="new-task-title"
+              aria-label="Task title"
+              [ngModel]="newTitle()"
+              (ngModelChange)="newTitle.set($event)"
+              placeholder="e.g. Turnover clean after checkout"
+            />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Notes (optional)</mat-label>
+            <input
+              matInput
+              id="new-task-notes"
+              aria-label="Task notes"
+              [ngModel]="newNotes()"
+              (ngModelChange)="newNotes.set($event)"
+            />
+          </mat-form-field>
+        </div>
+      </mat-card-content>
+      <mat-card-actions>
+        <button
+          mat-flat-button
+          type="button"
+          [disabled]="saving() || !newPropertyId() || !newTitle().trim()"
+          (click)="createTask()"
+        >
+          Create Assignment
+        </button>
+      </mat-card-actions>
+    </mat-card>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 12px;">
+      <mat-form-field appearance="outline">
+        <mat-label>Filter type</mat-label>
+        <mat-select [ngModel]="typeFilter()" (ngModelChange)="typeFilter.set($event)">
+          <mat-option value="ALL">All types</mat-option>
+          <mat-option value="MAINTENANCE">Maintenance</mat-option>
+          <mat-option value="CLEANING">Cleaning</mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Filter status</mat-label>
+        <mat-select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
+          <mat-option value="ALL">All statuses</mat-option>
+          <mat-option value="OPEN">Open</mat-option>
+          <mat-option value="IN_PROGRESS">In Progress</mat-option>
+          <mat-option value="COMPLETED">Completed</mat-option>
+        </mat-select>
+      </mat-form-field>
+    </div>
+
+    @if (loading()) {
+      <p>Loading assignments...</p>
+    } @else if (!filteredTasks().length) {
+      <p style="opacity: 0.7;">No service assignments match the current filter.</p>
+    } @else {
+      <table mat-table [dataSource]="filteredTasks()" class="mat-elevation-z1" style="width: 100%;">
+        <ng-container matColumnDef="property">
+          <th mat-header-cell *matHeaderCellDef>Property</th>
+          <td mat-cell *matCellDef="let task">{{ task.propertyName }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="type">
+          <th mat-header-cell *matHeaderCellDef>Type</th>
+          <td mat-cell *matCellDef="let task">
+            <mat-chip>{{ task.type }}</mat-chip>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="title">
+          <th mat-header-cell *matHeaderCellDef>Task</th>
+          <td mat-cell *matCellDef="let task">{{ task.title }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="priority">
+          <th mat-header-cell *matHeaderCellDef>Priority</th>
+          <td mat-cell *matCellDef="let task">
+            <mat-chip>{{ task.priority }}</mat-chip>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="assignee">
+          <th mat-header-cell *matHeaderCellDef>Assigned To</th>
+          <td mat-cell *matCellDef="let task">
+            <mat-select
+              [value]="task.assignedTo ?? ''"
+              (selectionChange)="reassign(task.id, $event.value)"
+              aria-label="Assigned employee"
+            >
+              <mat-option value="">Unassigned</mat-option>
+              @for (emp of employees(); track emp.sub) {
+                <mat-option [value]="emp.sub">{{ emp.name }}</mat-option>
+              }
+            </mat-select>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="status">
+          <th mat-header-cell *matHeaderCellDef>Status</th>
+          <td mat-cell *matCellDef="let task">
+            <mat-select
+              [value]="task.status"
+              (selectionChange)="updateStatus(task.id, $event.value)"
+              aria-label="Task status"
+            >
+              <mat-option value="OPEN">Open</mat-option>
+              <mat-option value="IN_PROGRESS">In Progress</mat-option>
+              <mat-option value="COMPLETED">Completed</mat-option>
+            </mat-select>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="notes">
+          <th mat-header-cell *matHeaderCellDef>Notes</th>
+          <td mat-cell *matCellDef="let task">{{ task.notes || '—' }}</td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+      </table>
     }
-  </div>
+  } @else {
+    @if (loading()) {
+      <p>Loading your assignments...</p>
+    } @else if (!tasks().length) {
+      <p style="opacity: 0.7;">No service assignments assigned to you for this org.</p>
+    } @else {
+      <div style="display: grid; gap: 12px;">
+        @for (task of tasks(); track task.id) {
+          <mat-card appearance="outlined">
+            <mat-card-header>
+              <mat-card-title>{{ task.title }}</mat-card-title>
+              <mat-card-subtitle>{{ task.propertyName }}</mat-card-subtitle>
+            </mat-card-header>
+            <mat-card-content style="display: grid; gap: 12px; padding-top: 12px;">
+              <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                <mat-chip>{{ task.type }}</mat-chip>
+                <mat-chip>{{ task.priority }}</mat-chip>
+                <mat-chip>{{ task.status }}</mat-chip>
+              </div>
+              <mat-form-field appearance="outline" style="width: 100%;">
+                <mat-label>Notes</mat-label>
+                <input
+                  matInput
+                  [id]="'task-notes-' + task.id"
+                  aria-label="Assignment notes"
+                  [ngModel]="noteDrafts()[task.id] ?? ''"
+                  (ngModelChange)="setNoteDraft(task.id, $event)"
+                />
+              </mat-form-field>
+            </mat-card-content>
+            <mat-card-actions style="display: flex; flex-wrap: wrap; gap: 8px;">
+              @if (task.status === 'OPEN') {
+                <button mat-flat-button type="button" (click)="updateStatus(task.id, 'IN_PROGRESS')">
+                  Start Work
+                </button>
+              }
+              @if (task.status !== 'COMPLETED') {
+                <button mat-stroked-button type="button" (click)="updateStatus(task.id, 'COMPLETED')">
+                  Mark Completed
+                </button>
+              } @else {
+                <button mat-stroked-button type="button" (click)="updateStatus(task.id, 'OPEN')">
+                  Reopen
+                </button>
+              }
+              <button mat-button type="button" (click)="saveNotes(task.id)">
+                Save Notes
+              </button>
+            </mat-card-actions>
+          </mat-card>
+        }
+      </div>
+    }
+  }
 </section>
