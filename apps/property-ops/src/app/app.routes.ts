@@ -14,7 +14,7 @@ export const appRoutes: Route[] = [
   },
   {
     path: 'maintenance',
-    canActivate: [authGuard, entitlementGuard('maintenance:update')],
+    canActivate: [authGuard, entitlementGuard('maintenance:read')],
     component: Maintenance,
   },
   {

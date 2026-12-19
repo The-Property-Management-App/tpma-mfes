@@ -20,7 +20,8 @@ class ForbiddenStub {}
 
 const cases: [url: string, path: string, component: Type<unknown>, entitlement: string, text: string][] = [
   ['/', '', OpsHome, 'property:read', 'Operations Inventory'],
-  ['/maintenance', 'maintenance', Maintenance, 'maintenance:update', 'Maintenance Queue'],
+  // Both the manager and employee headings contain 'Service Assignments'.
+  ['/maintenance', 'maintenance', Maintenance, 'maintenance:read', 'Service Assignments'],
   ['/reports', 'reports', Reports, 'reports:read', 'Operations Reports'],
   ['/flags', 'flags', Flags, 'flags:manage', 'Feature Flags'],
   ['/accounts', 'accounts', AccountLookup, 'account:read', 'Customer Accounts'],
@@ -51,6 +52,7 @@ describe('appRoutes', () => {
       isAuthenticated: WritableSignal<boolean>;
       login: ReturnType<typeof vi.fn>;
       entitlementsReady: () => Observable<ReadonlySet<string>>;
+      hasEntitlement: (e: string) => boolean;
     };
 
     const signIn = (...granted: string[]) => {
@@ -62,7 +64,13 @@ describe('appRoutes', () => {
     beforeEach(() => {
       isAuthenticated = signal(false);
       entitlements = new Set();
-      auth = { isAuthenticated, login: vi.fn(), entitlementsReady: () => of(entitlements) };
+      auth = {
+        isAuthenticated,
+        login: vi.fn(),
+        entitlementsReady: () => of(entitlements),
+        // Maintenance reads hasEntitlement('maintenance:manage') to pick its view.
+        hasEntitlement: (e: string) => entitlements.has(e) || entitlements.has('*'),
+      };
       TestBed.configureTestingModule({
         providers: [
           provideRouter([...appRoutes, { path: 'forbidden', component: ForbiddenStub }]),
