@@ -23,7 +23,7 @@ const cases: [url: string, path: string, component: Type<unknown>, entitlement: 
   ['/maintenance', 'maintenance', Maintenance, 'maintenance:update', 'Maintenance Queue'],
   ['/reports', 'reports', Reports, 'reports:read', 'Operations Reports'],
   ['/flags', 'flags', Flags, 'flags:manage', 'Feature Flags'],
-  ['/accounts', 'accounts', AccountLookup, 'account:read', 'Account / Document Lookup'],
+  ['/accounts', 'accounts', AccountLookup, 'account:read', 'Customer Accounts'],
 ];
 
 describe('appRoutes', () => {

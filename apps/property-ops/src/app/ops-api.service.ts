@@ -17,6 +17,42 @@ export interface OpsPropertyListing {
   imageUrl: string;
 }
 
+export interface OpsStay {
+  id: string;
+  property: { id: string; name: string };
+  checkIn: string;
+  checkOut: string;
+  nights: number;
+  guestCount: number;
+  totalCents: number;
+  status: string;
+}
+
+export interface OpsLease {
+  id: string;
+  property: { id: string; name: string };
+  startDate: string;
+  endDate: string;
+  rentCents: number;
+  depositCents: number;
+  status: string;
+}
+
+export interface OpsCustomerAccount {
+  sub: string;
+  username: string;
+  name: string;
+  email: string | null;
+  roles: string[];
+  stays: OpsStay[];
+  leases: OpsLease[];
+}
+
+interface GqlResponse<T> {
+  data?: T;
+  errors?: Array<{ message: string }>;
+}
+
 const PROPERTY_FIELDS = `
   id org name location type rateLabel beds baths sqft available imageUrl
 `;
@@ -33,5 +69,54 @@ export class OpsApiService {
         variables: { org },
       })
       .pipe(map((res) => res.data?.properties ?? []));
+  }
+
+  private unwrap<T>(res: GqlResponse<T>): T {
+    if (res.errors?.length) {
+      throw new Error(res.errors[0].message);
+    }
+    return res.data as T;
+  }
+
+  getOrgAccounts(org: string): Observable<OpsCustomerAccount[]> {
+    return this.http
+      .post<GqlResponse<{ orgAccounts?: OpsCustomerAccount[] }>>(this.graphqlUrl, {
+        query: `query ($org: String!) {
+          orgAccounts(org: $org) {
+            sub username name email roles
+            stays { id checkIn checkOut nights guestCount totalCents status property { id name } }
+            leases { id startDate endDate rentCents depositCents status property { id name } }
+          }
+        }`,
+        variables: { org },
+      })
+      .pipe(map((res) => this.unwrap(res)?.orgAccounts ?? []));
+  }
+
+  deleteStay(id: string): Observable<boolean> {
+    return this.http
+      .post<GqlResponse<{ deleteStay?: boolean }>>(this.graphqlUrl, {
+        query: `mutation ($id: ID!) { deleteStay(id: $id) }`,
+        variables: { id },
+      })
+      .pipe(map((res) => this.unwrap(res)?.deleteStay ?? false));
+  }
+
+  deleteLease(id: string): Observable<boolean> {
+    return this.http
+      .post<GqlResponse<{ deleteLease?: boolean }>>(this.graphqlUrl, {
+        query: `mutation ($id: ID!) { deleteLease(id: $id) }`,
+        variables: { id },
+      })
+      .pipe(map((res) => this.unwrap(res)?.deleteLease ?? false));
+  }
+
+  deleteCustomerAccount(org: string, userSub: string): Observable<boolean> {
+    return this.http
+      .post<GqlResponse<{ deleteCustomerAccount?: boolean }>>(this.graphqlUrl, {
+        query: `mutation ($org: String!, $userSub: ID!) { deleteCustomerAccount(org: $org, userSub: $userSub) }`,
+        variables: { org, userSub },
+      })
+      .pipe(map((res) => this.unwrap(res)?.deleteCustomerAccount ?? false));
   }
 }
