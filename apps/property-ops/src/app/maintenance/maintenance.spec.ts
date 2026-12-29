@@ -1,5 +1,9 @@
 import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { HarnessLoader } from '@angular/cdk/testing';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatPaginatorHarness } from '@angular/material/paginator/testing';
+import { provideRouter } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import axe from 'axe-core';
 import { AuthService } from '@tpma/auth';
@@ -33,7 +37,8 @@ const task = (id: string, overrides: Partial<ServiceTask> = {}): ServiceTask => 
   ...overrides,
 });
 
-const property = (id: string, name: string) => ({ id, name }) as OpsPropertyListing;
+const property = (id: string, name: string, location: string) =>
+  ({ id, name, location, imageUrl: `/img/${id}.jpg` }) as OpsPropertyListing;
 
 const TASKS = [
   task('t1', { title: 'Fix sink', assignedTo: 'e1', assignedToName: 'Al', notes: 'Leaky trap' }),
@@ -44,13 +49,16 @@ const EMPLOYEES: OrgEmployee[] = [
   { sub: 'e1', name: 'Al', email: 'al@x.test' },
   { sub: 'e2', name: 'Bea', email: 'bea@x.test' },
 ];
-const PROPERTIES = [property('hw-1', '412 Oakridge Trail'), property('hw-2', '118 Maple')];
+const PROPERTIES = [property('hw-1', '412 Oakridge Trail', 'Austin, TX'), property('hw-2', '118 Maple', 'Round Rock, TX')];
+/** One more than the default page size of 10. */
+const MANY = Array.from({ length: 12 }, (_, i) => task(`p${i + 1}`, { title: `Job ${i + 1}` }));
 
 type Reply<T> = T | Observable<T>;
 const asObs = <T,>(r: Reply<T>) => (r instanceof Observable ? r : of(r));
 
 describe('Maintenance', () => {
   let fixture: ComponentFixture<Maintenance>;
+  let loader: HarnessLoader;
   let el: HTMLElement;
   let activeOrg: WritableSignal<string | null>;
   let entitlements: WritableSignal<Set<string>>;
@@ -59,7 +67,6 @@ describe('Maintenance', () => {
     getOrgEmployees: ReturnType<typeof vi.fn>;
     getProperties: ReturnType<typeof vi.fn>;
     getMyServiceTasks: ReturnType<typeof vi.fn>;
-    createServiceTask: ReturnType<typeof vi.fn>;
     updateServiceTask: ReturnType<typeof vi.fn>;
   };
 
@@ -80,19 +87,20 @@ describe('Maintenance', () => {
       getOrgEmployees: vi.fn(() => asObs(opts.employees ?? EMPLOYEES)),
       getProperties: vi.fn(() => asObs(opts.properties ?? PROPERTIES)),
       getMyServiceTasks: vi.fn(() => asObs(opts.myTasks ?? TASKS)),
-      createServiceTask: vi.fn((input) => of(task('new', { ...input, propertyName: 'x' }))),
       updateServiceTask: vi.fn(({ id, ...changes }) => of({ ...(TASKS.find((t) => t.id === id) ?? task(id)), ...changes })),
     };
 
     TestBed.configureTestingModule({
       imports: [Maintenance],
       providers: [
+        provideRouter([]),
         { provide: OrgThemeService, useValue: { activeOrg, setOrg: vi.fn() } },
         { provide: AuthService, useValue: { hasEntitlement: (e: string) => entitlements().has(e) } },
         { provide: OpsApiService, useValue: api },
       ],
     });
     fixture = TestBed.createComponent(Maintenance);
+    loader = TestbedHarnessEnvironment.loader(fixture);
     await fixture.whenStable();
     el = fixture.nativeElement;
     return el;
@@ -108,11 +116,22 @@ describe('Maintenance', () => {
     Array.from(el.querySelectorAll('mat-form-field')).find((f) => text(f.querySelector('mat-label')) === label);
   const selectValue = (select: Element | null | undefined) => text(select?.querySelector('.mat-mdc-select-value'));
   const rows = () => Array.from(el.querySelectorAll<HTMLElement>('tr[mat-row]'));
-  /** [property, type, title, priority, assignee, status, notes] per table row. */
-  const table = () =>
-    rows().map((tr) =>
-      Array.from(tr.querySelectorAll('td')).map((td) => (td.querySelector('mat-select') ? selectValue(td) : text(td))),
-    );
+  const cell = (row: number, column: string) => rows()[row]?.querySelector(`td.mat-column-${column}`);
+  /** Task cells stack title and notes in sibling divs with no whitespace between them. */
+  const cellText = (td: Element) =>
+    td.querySelector('mat-select')
+      ? selectValue(td)
+      : td.classList.contains('mat-column-task')
+        ? Array.from(td.children).map(text).join(' / ')
+        : text(td);
+  /** [property + location, title / notes, type, priority, assignee, status] per table row. */
+  const table = () => rows().map((tr) => Array.from(tr.querySelectorAll('td')).map(cellText));
+  const titles = () => rows().map((tr) => text(tr.querySelector('td.mat-column-task > div')));
+  const statusSelect = (row: number) => cell(row, 'status')?.querySelector('mat-select');
+  const assigneeSelect = (row: number) => cell(row, 'assignee')?.querySelector('mat-select');
+  /** KPI tiles in the manager view as "label: value". */
+  const tiles = () =>
+    Array.from(el.querySelectorAll('section > div > mat-card')).map((card) => Array.from(card.children).map(text).join(': '));
   const cards = () =>
     Array.from(el.querySelectorAll('section > div > mat-card')).map((card) => ({
       title: text(card.querySelector('mat-card-title')),
@@ -121,6 +140,8 @@ describe('Maintenance', () => {
       buttons: Array.from(card.querySelectorAll('mat-card-actions button')).map(text),
       el: card,
     }));
+  const paginator = () => loader.getHarness(MatPaginatorHarness);
+  const rangeLabel = async () => (await paginator()).getRangeLabel();
 
   /** MatSelectHarness.getOptions() throws "Invalid selector" under jsdom, so pick options via the DOM. */
   async function choose(select: Element | null | undefined, label: string) {
@@ -139,9 +160,8 @@ describe('Maintenance', () => {
     input!.dispatchEvent(new Event('input'));
     await stable();
   }
-  const titleInput = () => el.querySelector<HTMLInputElement>('#new-task-title');
-  const notesInput = () => el.querySelector<HTMLInputElement>('#new-task-notes');
-  const createButton = () => button('Create Assignment');
+  const searchInput = () => el.querySelector<HTMLInputElement>('#assignment-search');
+  const search = (value: string) => type(searchInput(), value);
 
   afterEach(() => document.querySelector('.cdk-overlay-container')?.replaceChildren());
 
@@ -158,7 +178,8 @@ describe('Maintenance', () => {
       activeOrg.set(null);
       await stable();
       expect(rows()).toEqual([]);
-      expect(text(el)).toContain('No service assignments match the current filter.');
+      expect(tiles()).toEqual(['Open: 0', 'In Progress: 0', 'Completed: 0', 'Unassigned: 0']);
+      expect(text(el)).toContain('No service assignments match the current filters.');
     });
   });
 
@@ -242,7 +263,41 @@ describe('Maintenance', () => {
         slow.next(TASKS);
         slow.complete();
         await stable();
-        expect(table().map((r) => r[2])).toEqual(['Palmetto task']);
+        expect(titles()).toEqual(['Palmetto task']);
+      });
+    });
+
+    describe('header', () => {
+      it('should point to Ops for assigning new work instead of a create form', async () => {
+        await render();
+        const link = el.querySelector('a[href="/ops"]');
+        expect(text(link)).toBe('Ops');
+        expect(text(link?.parentElement)).toBe('To assign new work, open a property on Ops.');
+        expect(text(el)).not.toContain('New Assignment');
+        expect(button('Create Assignment')).toBeUndefined();
+      });
+
+      it('should show open, in-progress, completed and unassigned counts', async () => {
+        await render();
+        // t2 is the only task that is unassigned and not completed; t3 is unassigned but completed.
+        expect(tiles()).toEqual(['Open: 1', 'In Progress: 1', 'Completed: 1', 'Unassigned: 1']);
+      });
+
+      it('should count every task regardless of search and filters', async () => {
+        await render();
+        await search('sink');
+        await chooseIn('Status', 'Open');
+        expect(rows()).toHaveLength(1);
+        expect(tiles()).toEqual(['Open: 1', 'In Progress: 1', 'Completed: 1', 'Unassigned: 1']);
+      });
+
+      it('should update the counts after a status change or reassignment', async () => {
+        await render();
+        await choose(statusSelect(0), 'Completed');
+        expect(tiles()).toEqual(['Open: 0', 'In Progress: 1', 'Completed: 2', 'Unassigned: 1']);
+
+        await choose(assigneeSelect(1), 'Bea');
+        expect(tiles()).toEqual(['Open: 0', 'In Progress: 1', 'Completed: 2', 'Unassigned: 0']);
       });
     });
 
@@ -250,72 +305,99 @@ describe('Maintenance', () => {
       it('should render headers and one row per task', async () => {
         await render();
         expect(Array.from(el.querySelectorAll('th')).map(text)).toEqual([
-          'Property', 'Type', 'Task', 'Priority', 'Assigned To', 'Status', 'Notes',
+          'Property', 'Task', 'Type', 'Priority', 'Assigned To', 'Status',
         ]);
         expect(table()).toEqual([
-          ['412 Oakridge Trail', 'MAINTENANCE', 'Fix sink', 'NORMAL', 'Al', 'Open', 'Leaky trap'],
-          ['118 Maple', 'CLEANING', 'Turnover clean', 'HIGH', 'Unassigned', 'In Progress', '—'],
-          ['412 Oakridge Trail', 'MAINTENANCE', 'Replace filter', 'NORMAL', 'Unassigned', 'Completed', '—'],
+          ['412 Oakridge Trail Austin, TX', 'Fix sink / Leaky trap', 'Maintenance', 'Normal', 'Al', 'Open'],
+          ['118 Maple Round Rock, TX', 'Turnover clean', 'Cleaning', 'High', 'Unassigned', 'In Progress'],
+          ['412 Oakridge Trail Austin, TX', 'Replace filter', 'Maintenance', 'Normal', 'Unassigned', 'Completed'],
+        ]);
+      });
+
+      it("should show the property's image", async () => {
+        await render();
+        const img = cell(1, 'property')?.querySelector('img');
+        expect(img?.getAttribute('src')).toBe('/img/hw-2.jpg');
+        expect(img?.getAttribute('alt')).toBe('118 Maple');
+      });
+
+      it('should show only the task property name when the property is not in the listing', async () => {
+        await render({ tasks: [task('x', { propertyId: 'gone', propertyName: 'Old Cabin' })] });
+        expect(cell(0, 'property')?.querySelector('img')).toBeNull();
+        expect(text(cell(0, 'property'))).toBe('Old Cabin');
+      });
+
+      it('should highlight only high-priority chips', async () => {
+        await render();
+        const highlighted = (row: number) =>
+          cell(row, 'priority')?.querySelector('mat-chip')?.classList.contains('mat-mdc-chip-highlighted');
+        expect([0, 1, 2].map(highlighted)).toEqual([false, true, false]);
+      });
+
+      it('should name each row select by its current value', async () => {
+        await render();
+        const name = (select: Element | null | undefined) =>
+          text(document.getElementById(select!.getAttribute('aria-labelledby')!));
+        expect(name(statusSelect(0))).toBe('Open');
+        expect(name(assigneeSelect(0))).toBe('Al');
+      });
+
+      // Real a11y gap: the template sets [attr.aria-label] on each row mat-select, but
+      // MatSelect's own host binding writes aria-label from its `aria-label` input
+      // (null here), so the label is dropped and screen readers hear only "Open"/"Al"
+      // with no task context. Flip to `it` once the template binds [aria-label] instead.
+      it.fails('should label each row select with the task title', async () => {
+        await render();
+        expect(statusSelect(0)?.getAttribute('aria-label')).toBe('Status for Fix sink');
+        expect(assigneeSelect(0)?.getAttribute('aria-label')).toBe('Assignee for Fix sink');
+      });
+
+      it('should offer every employee as an assignee', async () => {
+        await render();
+        (assigneeSelect(0)!.querySelector('.mat-mdc-select-trigger') as HTMLElement).click();
+        await stable();
+        expect(Array.from(document.querySelectorAll('.cdk-overlay-container mat-option')).map(text)).toEqual([
+          'Unassigned', 'Al', 'Bea',
         ]);
       });
 
       it('should show the empty message when there are no tasks', async () => {
         await render({ tasks: [] });
-        expect(text(el)).toContain('No service assignments match the current filter.');
+        expect(text(el)).toContain('No service assignments match the current filters.');
         expect(el.querySelector('table')).toBeNull();
-      });
-
-      it('should filter by type', async () => {
-        await render();
-        await chooseIn('Filter type', 'Cleaning');
-        expect(table().map((r) => r[2])).toEqual(['Turnover clean']);
-        await chooseIn('Filter type', 'All types');
-        expect(rows()).toHaveLength(3);
-      });
-
-      it('should filter by status', async () => {
-        await render();
-        await chooseIn('Filter status', 'Completed');
-        expect(table().map((r) => r[2])).toEqual(['Replace filter']);
-      });
-
-      it('should combine filters and show the empty message when nothing matches', async () => {
-        await render();
-        await chooseIn('Filter type', 'Cleaning');
-        await chooseIn('Filter status', 'Open');
-        expect(text(el)).toContain('No service assignments match the current filter.');
+        expect(el.querySelector('mat-paginator')).toBeNull();
       });
 
       it('should update status from the row select', async () => {
         await render();
-        await choose(rows()[0].querySelector('mat-select[aria-label="Task status"]'), 'Completed');
+        await choose(statusSelect(0), 'Completed');
         expect(api.updateServiceTask).toHaveBeenCalledWith({ id: 't1', status: 'COMPLETED' });
         expect(table()[0][5]).toBe('Completed');
       });
 
       it('should reassign from the row select', async () => {
         await render();
-        await choose(rows()[1].querySelector('mat-select[aria-label="Assigned employee"]'), 'Bea');
+        await choose(assigneeSelect(1), 'Bea');
         expect(api.updateServiceTask).toHaveBeenCalledWith({ id: 't2', assignedTo: 'e2' });
       });
 
       it('should unassign by choosing Unassigned', async () => {
         await render();
-        await choose(rows()[0].querySelector('mat-select[aria-label="Assigned employee"]'), 'Unassigned');
+        await choose(assigneeSelect(0), 'Unassigned');
         expect(api.updateServiceTask).toHaveBeenCalledWith({ id: 't1', assignedTo: null });
       });
 
       it.each([
-        ['status', 'Task status', 'Completed', 'Failed to update status.'],
-        ['assignee', 'Assigned employee', 'Bea', 'Failed to reassign task.'],
-      ])('should show the API error, or a fallback, when the %s update fails', async (_label, aria, option, fallback) => {
+        ['status', statusSelect, 'Completed', 'Open', 'Failed to update status.'],
+        ['assignee', assigneeSelect, 'Bea', 'Al', 'Failed to reassign task.'],
+      ])('should show the API error, or a fallback, when the %s update fails', async (_label, select, first, second, fallback) => {
         await render();
         api.updateServiceTask.mockReturnValueOnce(throwError(() => new Error('Assignee must be an employee in this organization.')));
-        await choose(rows()[0].querySelector(`mat-select[aria-label="${aria}"]`), option);
+        await choose(select(0), first);
         expect(errorText()).toBe('Assignee must be an employee in this organization.');
 
         api.updateServiceTask.mockReturnValueOnce(throwError(() => new Error('')));
-        await choose(rows()[1].querySelector(`mat-select[aria-label="${aria}"]`), option === 'Bea' ? 'Al' : 'Open');
+        await choose(select(1), second);
         expect(errorText()).toBe(fallback);
       });
 
@@ -325,135 +407,138 @@ describe('Maintenance', () => {
       it.fails('should revert the assignee select when reassigning fails', async () => {
         await render();
         api.updateServiceTask.mockReturnValueOnce(throwError(() => new Error('nope')));
-        await choose(rows()[0].querySelector('mat-select[aria-label="Assigned employee"]'), 'Bea');
+        await choose(assigneeSelect(0), 'Bea');
         expect(table()[0][4]).toBe('Al');
       });
     });
 
-    describe('creating an assignment', () => {
-      it('should default the property to the first one and offer every employee', async () => {
-        await render();
-        expect(selectValue(field('Property')?.querySelector('mat-select'))).toBe('412 Oakridge Trail');
-        expect(selectValue(field('Type')?.querySelector('mat-select'))).toBe('Maintenance');
-        expect(selectValue(field('Priority')?.querySelector('mat-select'))).toBe('Normal');
-
-        (field('Assign to')!.querySelector('.mat-mdc-select-trigger') as HTMLElement).click();
-        await stable();
-        expect(Array.from(document.querySelectorAll('.cdk-overlay-container mat-option')).map(text)).toEqual([
-          'Unassigned', 'Al', 'Bea',
-        ]);
+    describe('search and filters', () => {
+      it.each([
+        ['property name', 'maple', ['Turnover clean']],
+        ['task title', 'filter', ['Replace filter']],
+        ['assignee name', 'rivera', ['Fix sink']],
+      ])('should search by %s', async (_label, query, expected) => {
+        await render({ tasks: [{ ...TASKS[0], assignedToName: 'Al Rivera' }, TASKS[1], TASKS[2]] });
+        await search(query);
+        expect(titles()).toEqual(expected);
       });
 
-      it('should disable Create until a non-blank title is entered', async () => {
+      it('should ignore case and surrounding spaces in the search', async () => {
         await render();
-        expect(createButton()?.disabled).toBe(true);
-        await type(titleInput(), '   ');
-        expect(createButton()?.disabled).toBe(true);
-        await type(titleInput(), 'Fix door');
-        expect(createButton()?.disabled).toBe(false);
+        await search('  FIX SINK  ');
+        expect(titles()).toEqual(['Fix sink']);
       });
 
-      it('should keep Create disabled when the org has no properties', async () => {
-        await render({ properties: [] });
-        await type(titleInput(), 'Fix door');
-        expect(createButton()?.disabled).toBe(true);
+      it('should not search notes', async () => {
+        await render();
+        await search('leaky');
+        expect(rows()).toHaveLength(0);
+        expect(text(el)).toContain('No service assignments match the current filters.');
       });
 
-      it('should create with the chosen fields, trimmed, and add the task to the top', async () => {
+      it('should show every task again when the search is cleared', async () => {
         await render();
-        await chooseIn('Property', '118 Maple');
-        await chooseIn('Type', 'Cleaning');
-        await chooseIn('Priority', 'High');
-        await chooseIn('Assign to', 'Bea');
-        await type(titleInput(), '  Deep clean  ');
-        await type(notesInput(), '  bring supplies ');
-        createButton()!.click();
-        await stable();
-
-        expect(api.createServiceTask).toHaveBeenCalledWith({
-          propertyId: 'hw-2',
-          type: 'CLEANING',
-          priority: 'HIGH',
-          title: 'Deep clean',
-          assignedTo: 'e2',
-          notes: 'bring supplies',
-        });
-        expect(table()[0][2]).toBe('Deep clean');
-        expect(rows()).toHaveLength(4);
-      });
-
-      it('should send null assignee and notes when left blank', async () => {
-        await render();
-        await type(titleInput(), 'Fix door');
-        await type(notesInput(), '   ');
-        createButton()!.click();
-        await stable();
-        expect(api.createServiceTask).toHaveBeenCalledWith(
-          expect.objectContaining({ propertyId: 'hw-1', type: 'MAINTENANCE', priority: 'NORMAL', assignedTo: null, notes: null }),
-        );
-      });
-
-      it('should reset title, notes and assignee, but keep property, type and priority', async () => {
-        await render();
-        await chooseIn('Property', '118 Maple');
-        await chooseIn('Type', 'Cleaning');
-        await chooseIn('Assign to', 'Al');
-        await type(titleInput(), 'Deep clean');
-        await type(notesInput(), 'x');
-        createButton()!.click();
-        await stable();
-
-        expect(titleInput()?.value).toBe('');
-        expect(notesInput()?.value).toBe('');
-        expect(selectValue(field('Assign to')?.querySelector('mat-select'))).toBe('Unassigned');
-        expect(selectValue(field('Property')?.querySelector('mat-select'))).toBe('118 Maple');
-        expect(selectValue(field('Type')?.querySelector('mat-select'))).toBe('Cleaning');
-      });
-
-      it('should disable Create while saving', async () => {
-        await render();
-        api.createServiceTask.mockReturnValue(new Subject<ServiceTask>());
-        await type(titleInput(), 'Fix door');
-        createButton()!.click();
-        await stable();
-        expect(createButton()?.disabled).toBe(true);
-      });
-
-      it('should show the error and keep the form when creating fails', async () => {
-        await render();
-        api.createServiceTask.mockReturnValue(throwError(() => new Error('Title is required.')));
-        await type(titleInput(), 'Fix door');
-        createButton()!.click();
-        await stable();
-
-        expect(errorText()).toBe('Title is required.');
-        expect(titleInput()?.value).toBe('Fix door');
-        expect(createButton()?.disabled).toBe(false);
+        await search('maple');
+        await search('');
         expect(rows()).toHaveLength(3);
       });
 
-      it('should fall back to a generic create error', async () => {
+      it('should filter by type', async () => {
         await render();
-        api.createServiceTask.mockReturnValue(throwError(() => new Error('')));
-        await type(titleInput(), 'Fix door');
-        createButton()!.click();
-        await stable();
-        expect(errorText()).toBe('Failed to create assignment.');
+        await chooseIn('Type', 'Cleaning');
+        expect(titles()).toEqual(['Turnover clean']);
+        await chooseIn('Type', 'All types');
+        expect(rows()).toHaveLength(3);
       });
 
-      // Likely bug: the new-task property is only defaulted when empty, so after
-      // switching org it still holds the previous org's property id. Create then
-      // targets a property from the other org. Flip to `it` once it resets per org.
-      it.fails("should default the property to the new org's first property after switching org", async () => {
+      it('should filter by status', async () => {
         await render();
-        api.getProperties.mockReturnValue(of([property('pp-1', 'Emerald Dune Villa')]));
+        await chooseIn('Status', 'Completed');
+        expect(titles()).toEqual(['Replace filter']);
+        await chooseIn('Status', 'All statuses');
+        expect(rows()).toHaveLength(3);
+      });
+
+      it('should combine search and filters', async () => {
+        await render();
+        await search('oakridge');
+        expect(titles()).toEqual(['Fix sink', 'Replace filter']);
+        await chooseIn('Status', 'Open');
+        expect(titles()).toEqual(['Fix sink']);
+        await chooseIn('Type', 'Cleaning');
+        expect(text(el)).toContain('No service assignments match the current filters.');
+      });
+
+      it('should reset search and filters when the org changes', async () => {
+        await render();
+        await search('maple');
+        await chooseIn('Type', 'Cleaning');
+        await chooseIn('Status', 'In Progress');
+
         activeOrg.set('palmetto-pearl');
         await stable();
+        expect(searchInput()?.value).toBe('');
+        expect(selectValue(field('Type')?.querySelector('mat-select'))).toBe('All types');
+        expect(selectValue(field('Status')?.querySelector('mat-select'))).toBe('All statuses');
+        expect(rows()).toHaveLength(3);
+      });
+    });
 
-        await type(titleInput(), 'Fix door');
-        createButton()!.click();
+    describe('pagination', () => {
+      it('should show the first 10 tasks', async () => {
+        await render({ tasks: MANY });
+        expect(rows()).toHaveLength(10);
+        expect(await rangeLabel()).toBe('1 – 10 of 12');
+      });
+
+      it('should show the rest on the next page', async () => {
+        await render({ tasks: MANY });
+        await (await paginator()).goToNextPage();
+        expect(titles()).toEqual(['Job 11', 'Job 12']);
+        expect(await rangeLabel()).toBe('11 – 12 of 12');
+      });
+
+      it('should show more tasks per page when the page size changes', async () => {
+        await render({ tasks: MANY });
+        await choose(el.querySelector('mat-paginator mat-select'), '25');
+        expect(rows()).toHaveLength(12);
+        expect(await rangeLabel()).toBe('1 – 12 of 12');
+      });
+
+      it('should count only filtered tasks', async () => {
+        await render({ tasks: MANY });
+        await search('job 1');
+        // "Job 1", "Job 10", "Job 11", "Job 12"
+        expect(await rangeLabel()).toBe('1 – 4 of 4');
+      });
+
+      it.each([
+        ['searching', () => search('job')],
+        ['filtering by type', () => chooseIn('Type', 'Maintenance')],
+        ['filtering by status', () => chooseIn('Status', 'Open')],
+      ])('should go back to the first page when %s', async (_label, act) => {
+        await render({ tasks: MANY });
+        await (await paginator()).goToNextPage();
+        await act();
+        expect(await rangeLabel()).toBe('1 – 10 of 12');
+        expect(titles()[0]).toBe('Job 1');
+      });
+
+      it('should go back to the first page when the org changes', async () => {
+        await render({ tasks: MANY });
+        await (await paginator()).goToNextPage();
+        activeOrg.set('palmetto-pearl');
         await stable();
-        expect(api.createServiceTask).toHaveBeenCalledWith(expect.objectContaining({ propertyId: 'pp-1' }));
+        expect(await rangeLabel()).toBe('1 – 10 of 12');
+      });
+
+      it('should stay on the current page after updating a task on it', async () => {
+        await render({ tasks: MANY });
+        await (await paginator()).goToNextPage();
+        api.updateServiceTask.mockReturnValueOnce(of({ ...MANY[10], status: 'COMPLETED' }));
+        await choose(statusSelect(0), 'Completed');
+        expect(api.updateServiceTask).toHaveBeenCalledWith({ id: 'p11', status: 'COMPLETED' });
+        expect(titles()).toEqual(['Job 11', 'Job 12']);
       });
     });
   });
@@ -476,11 +561,15 @@ describe('Maintenance', () => {
       expect(api.getProperties).not.toHaveBeenCalled();
     });
 
-    it('should hide the create form, filters and table', async () => {
+    it('should hide the Ops link, counts, search, filters, table and paginator', async () => {
       await renderEmployee();
-      expect(text(el)).not.toContain('New Assignment');
-      expect(field('Filter type')).toBeUndefined();
+      expect(el.querySelector('a[href="/ops"]')).toBeNull();
+      expect(text(el)).not.toContain('Unassigned');
+      expect(searchInput()).toBeNull();
+      expect(field('Type')).toBeUndefined();
+      expect(field('Status')).toBeUndefined();
       expect(el.querySelector('table')).toBeNull();
+      expect(el.querySelector('mat-paginator')).toBeNull();
     });
 
     it('should render a card per task with type, priority and status chips', async () => {
@@ -490,6 +579,11 @@ describe('Maintenance', () => {
         { title: 'Turnover clean', property: '118 Maple', chips: ['CLEANING', 'HIGH', 'IN_PROGRESS'] },
         { title: 'Replace filter', property: '412 Oakridge Trail', chips: ['MAINTENANCE', 'NORMAL', 'COMPLETED'] },
       ]);
+    });
+
+    it('should show every task without paging', async () => {
+      await renderEmployee({ myTasks: MANY });
+      expect(cards()).toHaveLength(12);
     });
 
     it('should offer actions that match each status', async () => {
@@ -588,6 +682,16 @@ describe('Maintenance', () => {
   describe('accessibility (axe)', () => {
     it('should have no violations in the manager view', async () => {
       await render();
+      expect(await a11yViolations(el)).toEqual([]);
+    });
+
+    it('should have no violations in the manager view with more than one page', async () => {
+      await render({ tasks: MANY });
+      expect(await a11yViolations(el)).toEqual([]);
+    });
+
+    it('should have no violations in the manager view with no matches', async () => {
+      await render({ tasks: [] });
       expect(await a11yViolations(el)).toEqual([]);
     });
 
