@@ -1,10 +1,7 @@
-## Release Log
+# tpma-mfes
 
-| Date       | Project          | Git tag                | Notes |
-|------------|------------------|------------------------|-------|
-| 2026-12-09 | property-catalog | —                      | Exposes ./Routes |
-| 2026-12-09 | property-ops     | —                      | Exposes ./Routes |
-| 2026-12-10 | property-catalog | —                      | Sonar LCOV coverage config; repo made public |
-| 2026-12-10 | property-ops     | —                      | Sonar LCOV coverage config |
-| 2026-12-11 | property-catalog | property-catalog@0.1.0 | @tpma/auth 0.4.0; guarded child routes /catalog/lease (lease:read) and /catalog/statements (statement:read) |
-| 2026-12-11 | property-ops     | property-ops@0.1.0     | @tpma/auth 0.4.0; guarded child routes /ops (property:read), /ops/maintenance (maintenance:update), /ops/reports (reports:read) |
+Micro frontends for TPMA (The Property Management App): `property-catalog` (4201), `account-portal` (4202), `short-term-booking` (4203), and `property-ops` (4301). Each one loads into the hosts at runtime through Native Federation.
+
+**Getting started:** see the [TPMA Quick Start](https://github.com/The-Property-Management-App/tpma-hosts/blob/main/QUICKSTART.md).
+
+Related repos: [tpma-hosts](https://github.com/The-Property-Management-App/tpma-hosts) · [tpma-libs](https://github.com/The-Property-Management-App/tpma-libs) · [tpma-api](https://github.com/The-Property-Management-App/tpma-api)
