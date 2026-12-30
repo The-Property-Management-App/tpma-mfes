@@ -248,4 +248,13 @@ export class OpsApiService {
         }),
       );
   }
+
+  deleteServiceTask(id: string): Observable<boolean> {
+    return this.http
+      .post<GqlResponse<{ deleteServiceTask?: boolean }>>(this.graphqlUrl, {
+        query: `mutation ($id: ID!) { deleteServiceTask(id: $id) }`,
+        variables: { id },
+      })
+      .pipe(map((res) => this.unwrap(res)?.deleteServiceTask ?? false));
+  }
 }
