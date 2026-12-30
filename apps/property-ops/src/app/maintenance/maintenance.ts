@@ -6,9 +6,12 @@ import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatDialog } from '@angular/material/dialog'
+import { MatSnackBar } from '@angular/material/snack-bar'
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTableModule } from '@angular/material/table';
+import { DeleteServiceTaskDialog } from './delete-service-task-dialog'
 import { forkJoin } from 'rxjs';
 import { AuthService } from '@tpma/auth';
 import { OrgThemeService } from '@tpma/ui';
@@ -44,6 +47,8 @@ export class Maintenance {
   private readonly theme = inject(OrgThemeService);
   private readonly auth = inject(AuthService);
   private readonly opsApi = inject(OpsApiService);
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
 
   protected readonly activeOrg = this.theme.activeOrg;
   protected readonly canManage = computed(() =>
@@ -65,7 +70,7 @@ export class Maintenance {
 
   protected readonly noteDrafts = signal<Record<string, string>>({});
 
-  protected readonly displayedColumns = ['property', 'task', 'type', 'priority', 'assignee', 'status'];
+  protected readonly displayedColumns = ['property', 'task', 'type', 'priority', 'assignee', 'status', 'actions'];
 
   protected readonly propertyById = computed(
     () => new Map(this.properties().map((p) => [p.id, p])),
@@ -210,5 +215,21 @@ export class Maintenance {
 
   private replaceTask(updated: ServiceTask): void {
     this.tasks.update((list) => list.map((t) => (t.id === updated.id ? updated : t)));
+  }
+
+  protected openDelete(task: ServiceTask): void {
+    this.dialog
+      .open<DeleteServiceTaskDialog, ServiceTask, boolean>(DeleteServiceTaskDialog, {
+        data: task,
+        width: '420px',
+      })
+      .afterClosed()
+      .subscribe((deleted) => {
+        if (!deleted) return;
+        this.tasks.update((list) => list.filter((t) => t.id !== task.id));
+        const lastPage = Math.max(0, Math.ceil(this.filteredTasks().length / this.pageSize()) - 1);
+        if (this.pageIndex() > lastPage) this.pageIndex.set(lastPage);
+        this.snackBar.open('Assignment deleted.', 'Dismiss', { duration: 4000 });
+      });
   }
 }

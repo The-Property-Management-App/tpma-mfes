@@ -110,6 +110,7 @@ describe('OpsApiService', () => {
   describe.each([
     ['deleteStay', 'st1', 'mutation ($id: ID!) { deleteStay(id: $id) }', { id: 'st1' }],
     ['deleteLease', 'l1', 'mutation ($id: ID!) { deleteLease(id: $id) }', { id: 'l1' }],
+    ['deleteServiceTask', 't1', 'mutation ($id: ID!) { deleteServiceTask(id: $id) }', { id: 't1' }],
   ] as const)('%s', (method, id, query, variables) => {
     const call = () => service[method](id);
 
@@ -132,6 +133,12 @@ describe('OpsApiService', () => {
       const result = firstValueFrom(call());
       http.expectOne(GRAPHQL_URL).flush({ errors: [{ message: 'Not found.' }] });
       await expect(result).rejects.toThrow('Not found.');
+    });
+
+    it('should surface HTTP failures', async () => {
+      const result = firstValueFrom(call());
+      http.expectOne(GRAPHQL_URL).flush('down', { status: 500, statusText: 'Server Error' });
+      await expect(result).rejects.toMatchObject({ status: 500 });
     });
   });
 

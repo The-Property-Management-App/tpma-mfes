@@ -3,12 +3,16 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HarnessLoader } from '@angular/cdk/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatPaginatorHarness } from '@angular/material/paginator/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import axe from 'axe-core';
 import { AuthService } from '@tpma/auth';
 import { OrgThemeService } from '@tpma/ui';
 import { OpsApiService, OpsPropertyListing, OrgEmployee, ServiceTask } from '../ops-api.service';
+import { DeleteServiceTaskDialog } from './delete-service-task-dialog';
 import { Maintenance } from './maintenance';
 
 /** Runs axe's WCAG 2.x A/AA rules; color-contrast is off because jsdom has no layout. */
@@ -68,6 +72,7 @@ describe('Maintenance', () => {
     getProperties: ReturnType<typeof vi.fn>;
     getMyServiceTasks: ReturnType<typeof vi.fn>;
     updateServiceTask: ReturnType<typeof vi.fn>;
+    deleteServiceTask: ReturnType<typeof vi.fn>;
   };
 
   async function render(
@@ -88,6 +93,7 @@ describe('Maintenance', () => {
       getProperties: vi.fn(() => asObs(opts.properties ?? PROPERTIES)),
       getMyServiceTasks: vi.fn(() => asObs(opts.myTasks ?? TASKS)),
       updateServiceTask: vi.fn(({ id, ...changes }) => of({ ...(TASKS.find((t) => t.id === id) ?? task(id)), ...changes })),
+      deleteServiceTask: vi.fn(() => of(true)),
     };
 
     TestBed.configureTestingModule({
@@ -97,6 +103,8 @@ describe('Maintenance', () => {
         { provide: OrgThemeService, useValue: { activeOrg, setOrg: vi.fn() } },
         { provide: AuthService, useValue: { hasEntitlement: (e: string) => entitlements().has(e) } },
         { provide: OpsApiService, useValue: api },
+        // Close the real dialog synchronously instead of waiting on its exit animation.
+        { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
       ],
     });
     fixture = TestBed.createComponent(Maintenance);
@@ -124,7 +132,7 @@ describe('Maintenance', () => {
       : td.classList.contains('mat-column-task')
         ? Array.from(td.children).map(text).join(' / ')
         : text(td);
-  /** [property + location, title / notes, type, priority, assignee, status] per table row. */
+  /** [property + location, title / notes, type, priority, assignee, status, actions] per table row. */
   const table = () => rows().map((tr) => Array.from(tr.querySelectorAll('td')).map(cellText));
   const titles = () => rows().map((tr) => text(tr.querySelector('td.mat-column-task > div')));
   const statusSelect = (row: number) => cell(row, 'status')?.querySelector('mat-select');
@@ -305,13 +313,19 @@ describe('Maintenance', () => {
       it('should render headers and one row per task', async () => {
         await render();
         expect(Array.from(el.querySelectorAll('th')).map(text)).toEqual([
-          'Property', 'Task', 'Type', 'Priority', 'Assigned To', 'Status',
+          'Property', 'Task', 'Type', 'Priority', 'Assigned To', 'Status', 'Actions',
         ]);
         expect(table()).toEqual([
-          ['412 Oakridge Trail Austin, TX', 'Fix sink / Leaky trap', 'Maintenance', 'Normal', 'Al', 'Open'],
-          ['118 Maple Round Rock, TX', 'Turnover clean', 'Cleaning', 'High', 'Unassigned', 'In Progress'],
-          ['412 Oakridge Trail Austin, TX', 'Replace filter', 'Maintenance', 'Normal', 'Unassigned', 'Completed'],
+          ['412 Oakridge Trail Austin, TX', 'Fix sink / Leaky trap', 'Maintenance', 'Normal', 'Al', 'Open', 'Delete'],
+          ['118 Maple Round Rock, TX', 'Turnover clean', 'Cleaning', 'High', 'Unassigned', 'In Progress', 'Delete'],
+          ['412 Oakridge Trail Austin, TX', 'Replace filter', 'Maintenance', 'Normal', 'Unassigned', 'Completed', 'Delete'],
         ]);
+      });
+
+      it('should hide the Actions header text visually but keep it for screen readers', async () => {
+        await render();
+        const th = el.querySelector('th.mat-column-actions');
+        expect(th?.querySelector('.cdk-visually-hidden')?.textContent).toBe('Actions');
       });
 
       it("should show the property's image", async () => {
@@ -409,6 +423,184 @@ describe('Maintenance', () => {
         api.updateServiceTask.mockReturnValueOnce(throwError(() => new Error('nope')));
         await choose(assigneeSelect(0), 'Bea');
         expect(table()[0][4]).toBe('Al');
+      });
+    });
+
+    describe('deleting a task', () => {
+      const deleteButton = (row: number) => button('Delete', cell(row, 'actions')!)!;
+      const overlay = () => document.querySelector('.cdk-overlay-container');
+      const dialogEl = () => overlay()?.querySelector('tpma-delete-service-task-dialog') ?? null;
+      const snackText = () => text(overlay()?.querySelector('mat-snack-bar-container'));
+      /** Stubs MatDialog.open; each open gets its own afterClosed stream, and close() resolves the latest. */
+      function stubDialog() {
+        const streams: Subject<boolean | undefined>[] = [];
+        const open = vi.spyOn(TestBed.inject(MatDialog), 'open').mockImplementation(() => {
+          const closed = new Subject<boolean | undefined>();
+          streams.push(closed);
+          return { afterClosed: () => closed } as never;
+        });
+        const snack = vi.spyOn(TestBed.inject(MatSnackBar), 'open');
+        return {
+          open,
+          snack,
+          close: async (value?: boolean) => {
+            const closed = streams.at(-1)!;
+            closed.next(value);
+            closed.complete();
+            await stable();
+          },
+        };
+      }
+      async function deleteRow(dialog: ReturnType<typeof stubDialog>, row: number) {
+        deleteButton(row).click();
+        await dialog.close(true);
+      }
+
+      it('should label each Delete button with the task title', async () => {
+        await render();
+        expect(rows().map((_, i) => deleteButton(i).getAttribute('aria-label'))).toEqual([
+          'Delete Fix sink', 'Delete Turnover clean', 'Delete Replace filter',
+        ]);
+      });
+
+      it('should open the confirmation dialog for the clicked task without calling the API', async () => {
+        await render();
+        const { open } = stubDialog();
+        deleteButton(1).click();
+        expect(open).toHaveBeenCalledExactlyOnceWith(DeleteServiceTaskDialog, { data: TASKS[1], width: '420px' });
+        expect(api.deleteServiceTask).not.toHaveBeenCalled();
+      });
+
+      it('should open the dialog for the row on the current page', async () => {
+        await render({ tasks: MANY });
+        await (await paginator()).goToNextPage();
+        const { open } = stubDialog();
+        deleteButton(1).click();
+        expect((open.mock.calls[0][1] as { data: ServiceTask }).data.id).toBe('p12');
+      });
+
+      it.each([false, undefined])('should keep every row and show no snackbar when the dialog closes with %j', async (result) => {
+        await render();
+        const dialog = stubDialog();
+        deleteButton(0).click();
+        await dialog.close(result);
+        expect(rows()).toHaveLength(3);
+        expect(dialog.snack).not.toHaveBeenCalled();
+      });
+
+      it('should remove the row and show a snackbar when the dialog confirms the delete', async () => {
+        await render();
+        const dialog = stubDialog();
+        await deleteRow(dialog, 1);
+        expect(titles()).toEqual(['Fix sink', 'Replace filter']);
+        expect(dialog.snack).toHaveBeenCalledExactlyOnceWith('Assignment deleted.', 'Dismiss', { duration: 4000 });
+      });
+
+      it('should leave the API call to the dialog', async () => {
+        await render();
+        await deleteRow(stubDialog(), 1);
+        expect(api.deleteServiceTask).not.toHaveBeenCalled();
+      });
+
+      it('should update the counts after a delete', async () => {
+        await render();
+        await deleteRow(stubDialog(), 1);
+        expect(tiles()).toEqual(['Open: 1', 'In Progress: 0', 'Completed: 1', 'Unassigned: 0']);
+      });
+
+      it('should show the empty message after deleting the last task', async () => {
+        await render({ tasks: [TASKS[0]] });
+        await deleteRow(stubDialog(), 0);
+        expect(text(el)).toContain('No service assignments match the current filters.');
+        expect(el.querySelector('table')).toBeNull();
+      });
+
+      it('should stay on the current page when tasks remain on it', async () => {
+        await render({ tasks: MANY });
+        await (await paginator()).goToNextPage();
+        await deleteRow(stubDialog(), 0);
+        expect(titles()).toEqual(['Job 12']);
+        expect(await rangeLabel()).toBe('11 – 11 of 11');
+      });
+
+      it('should go back a page after deleting the only task on the last page', async () => {
+        await render({ tasks: MANY.slice(0, 11) });
+        await (await paginator()).goToNextPage();
+        await deleteRow(stubDialog(), 0);
+        expect(await rangeLabel()).toBe('1 – 10 of 10');
+        expect(titles()[0]).toBe('Job 1');
+      });
+
+      it('should page by the filtered count when a search is active', async () => {
+        // 13 tasks, 12 match "job". After two deletes, 11 tasks remain (still 2 pages)
+        // but only 10 match, so the page must come back to the first one.
+        await render({ tasks: [...MANY, task('x', { title: 'Other' })] });
+        await search('job');
+        await (await paginator()).goToNextPage();
+        expect(titles()).toEqual(['Job 11', 'Job 12']);
+        const dialog = stubDialog();
+        await deleteRow(dialog, 0);
+        await deleteRow(dialog, 0);
+        expect(await rangeLabel()).toBe('1 – 10 of 10');
+        expect(titles()[0]).toBe('Job 1');
+      });
+
+      describe('with the real dialog', () => {
+        const dialogButton = (label: string) => button(label, dialogEl()!);
+        async function openFor(row: number) {
+          deleteButton(row).click();
+          await stable();
+        }
+
+        it('should name the task and its property', async () => {
+          await render();
+          await openFor(1);
+          expect(text(dialogEl()?.querySelector('h2'))).toBe('Delete assignment?');
+          expect(text(dialogEl()?.querySelector('mat-dialog-content'))).toBe(
+            'Turnover clean at 118 Maple will be permanently removed.',
+          );
+        });
+
+        it('should delete end to end: call the API, close, drop the row and show the snackbar', async () => {
+          await render();
+          await openFor(1);
+          dialogButton('Delete')!.click();
+          await stable();
+          expect(api.deleteServiceTask).toHaveBeenCalledExactlyOnceWith('t2');
+          expect(dialogEl()).toBeNull();
+          expect(titles()).toEqual(['Fix sink', 'Replace filter']);
+          expect(snackText()).toContain('Assignment deleted.');
+        });
+
+        it('should close on Cancel without deleting', async () => {
+          await render();
+          await openFor(0);
+          dialogButton('Cancel')!.click();
+          await stable();
+          expect(dialogEl()).toBeNull();
+          expect(api.deleteServiceTask).not.toHaveBeenCalled();
+          expect(rows()).toHaveLength(3);
+          expect(overlay()?.querySelector('mat-snack-bar-container')).toBeNull();
+        });
+
+        it('should keep the dialog open and the row in place when the delete fails', async () => {
+          await render();
+          api.deleteServiceTask.mockReturnValueOnce(throwError(() => new Error('Service task not found.')));
+          await openFor(0);
+          dialogButton('Delete')!.click();
+          await stable();
+          expect(text(dialogEl()?.querySelector('[role="alert"]'))).toBe('Service task not found.');
+          expect(rows()).toHaveLength(3);
+          expect(errorText()).toBe('');
+        });
+
+        it('should label the open dialog with its title and have no axe violations', async () => {
+          await render();
+          await openFor(0);
+          const container = overlay()!.querySelector('[role="dialog"]')!;
+          expect(text(document.getElementById(container.getAttribute('aria-labelledby')!))).toBe('Delete assignment?');
+          expect(await a11yViolations(overlay()!)).toEqual([]);
+        });
       });
     });
 
@@ -570,6 +762,12 @@ describe('Maintenance', () => {
       expect(field('Status')).toBeUndefined();
       expect(el.querySelector('table')).toBeNull();
       expect(el.querySelector('mat-paginator')).toBeNull();
+    });
+
+    it('should not offer to delete tasks', async () => {
+      await renderEmployee();
+      expect(button('Delete')).toBeUndefined();
+      expect(el.querySelector('button[aria-label^="Delete"]')).toBeNull();
     });
 
     it('should render a card per task with type, priority and status chips', async () => {

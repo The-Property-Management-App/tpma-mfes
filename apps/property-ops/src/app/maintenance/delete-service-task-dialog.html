@@ -1,0 +1,15 @@
+<h2 mat-dialog-title>Delete assignment?</h2>
+<mat-dialog-content>
+  <p style="margin: 0;">
+    <strong>{{ task.title }}</strong> at {{ task.propertyName }} will be permanently removed.
+  </p>
+  @if (error()) {
+    <p role="alert" style="margin: 16px 0 0; color: var(--mat-sys-error);">{{ error() }}</p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" mat-dialog-close [disabled]="deleting()">Cancel</button>
+  <button mat-flat-button color="warn" type="button" [disabled]="deleting()" (click)="confirm()">
+    {{ deleting() ? 'Deleting…' : 'Delete' }}
+  </button>
+</mat-dialog-actions>
