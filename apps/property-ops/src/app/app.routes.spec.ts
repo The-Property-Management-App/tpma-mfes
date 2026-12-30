@@ -12,7 +12,6 @@ import { appRoutes } from './app.routes';
 import { Flags } from './flags/flags';
 import { Maintenance } from './maintenance/maintenance';
 import { OpsHome } from './ops-home/ops-home';
-import { Reports } from './reports/reports';
 
 // The remote has no /forbidden route of its own; the host provides it.
 @Component({ selector: 'tpma-forbidden-stub', template: 'forbidden stub' })
@@ -22,15 +21,14 @@ const cases: [url: string, path: string, component: Type<unknown>, entitlement: 
   ['/', '', OpsHome, 'property:read', 'Operations Inventory'],
   // Both the manager and employee headings contain 'Service Assignments'.
   ['/maintenance', 'maintenance', Maintenance, 'maintenance:read', 'Service Assignments'],
-  ['/reports', 'reports', Reports, 'reports:read', 'Operations Reports'],
   ['/flags', 'flags', Flags, 'flags:manage', 'Feature Flags'],
   ['/accounts', 'accounts', AccountLookup, 'account:read', 'Customer Accounts'],
 ];
 
 describe('appRoutes', () => {
   describe('config', () => {
-    it('should declare exactly the ops-home, maintenance, reports, flags and accounts routes', () => {
-      expect(appRoutes.map((r) => r.path)).toEqual(['', 'maintenance', 'reports', 'flags', 'accounts']);
+    it('should declare exactly the ops-home, maintenance, flags and accounts routes', () => {
+      expect(appRoutes.map((r) => r.path)).toEqual(['', 'maintenance', 'flags', 'accounts']);
     });
 
     it.each(cases)('should map %s to its component', (_url, path, component) => {
@@ -75,7 +73,7 @@ describe('appRoutes', () => {
         providers: [
           provideRouter([...appRoutes, { path: 'forbidden', component: ForbiddenStub }]),
           { provide: AuthService, useValue: auth },
-          // OpsHome and Reports call tpma-api on init; FeatureFlagsService (used by Flags) injects HttpClient.
+          // OpsHome calls tpma-api on init; FeatureFlagsService (used by Flags) injects HttpClient.
           provideHttpClient(),
           provideHttpClientTesting(),
           { provide: TPMA_API_CONFIG, useValue: { graphqlUrl: 'http://api.test/graphql', imageBaseUrl: 'http://api.test/images' } },
